@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { ValidationPipe } from '@nestjs/common';
 import{DocumentBuilder, SwaggerModule} from '@nestjs/swagger';
 import  cookieParser from 'cookie-parser';
@@ -8,6 +9,7 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.useGlobalFilters(new AllExceptionsFilter());
   app.setGlobalPrefix('api');
   app.use(helmet());
   app.use(cookieParser());
