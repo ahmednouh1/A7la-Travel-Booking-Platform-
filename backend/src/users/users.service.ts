@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { User, UserDocument } from './schemas/user.schema';
+import { User, UserDocument, UserStatus } from './schemas/user.schema';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class UsersService {
@@ -9,6 +10,10 @@ export class UsersService {
 
   findById(id: string) {
     return this.userModel.findById(id);
+  }
+
+  findByIdWithPassword(id: string) {
+    return this.userModel.findById(id).select('+passwordHash');
   }
 
   findByEmailWithPassword(email: string) {
@@ -21,5 +26,17 @@ export class UsersService {
 
   create(data: Partial<User>) {
     return this.userModel.create(data);
+  }
+
+  updateProfile(id: string, data: UpdateProfileDto) {
+    return this.userModel.findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true });
+  }
+
+  deactivate(id: string) {
+    return this.userModel.findByIdAndUpdate(
+      id,
+      { $set: { status: UserStatus.DEACTIVATED } },
+      { new: true },
+    );
   }
 }
