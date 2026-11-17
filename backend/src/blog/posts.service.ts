@@ -157,7 +157,28 @@ export class PostsService {
     await this.deletePostAndChildren(post);
     return { message: 'Post deleted' };
   }
+  // ---------------------------------------------------------------
+  // Used by comments + likes: the post must be public (published, not hidden, author active)
+  // ---------------------------------------------------------------
+  async getPublicPostOrFail(id: string) {
+    const post = await this.findWithAuthor(id);
+    if (!post || !this.isPublic(post)) {
+      throw new NotFoundException('Post not found');
+    }
+    return post;
+  }
 
+  // Keeps likesCount, commentsCount and score (= likes + comments, BLG-09) in sync.
+  // $inc is atomic: two users liking at the same moment both get counted.
+  async changeCounters(postId: string | Types.ObjectId, likes: number, comments: number) {
+    await this.postModel.updateOne(
+      { _id: postId },
+      { $inc: { likesCount: likes, commentsCount: comments, score: likes + comments } },
+    );
+    const post = await this.postModel.findById(postId).select('likesCount commentsCount').lean();
+    return { likesCount: post?.likesCount ?? 0, commentsCount: post?.commentsCount ?? 0 };
+  }
+  
   // ===============================================================
   // Helpers
   // ===============================================================
