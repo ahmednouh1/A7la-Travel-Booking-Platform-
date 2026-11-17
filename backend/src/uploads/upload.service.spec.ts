@@ -25,7 +25,7 @@ describe('UploadService (GEN-08)', () => {
 
     const result = await service.save(file);
 
-    expect(result.url).toMatch(/^\/uploads\/.+\.png$/);
+    expect(result.url).toMatch(/^\/api\/uploads\/.+\.png$/);
     const fileName = result.url.split('/').pop()!;
     expect(existsSync(join(UPLOAD_DIR, fileName))).toBe(true);
 

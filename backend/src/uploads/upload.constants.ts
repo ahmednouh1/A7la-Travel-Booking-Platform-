@@ -5,4 +5,4 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_IMAGES_PER_ITEM = 5;
 
 export const UPLOAD_DIR = join(process.cwd(), 'uploads'); // backend/uploads on disk
-export const UPLOAD_URL_PREFIX = '/uploads';              // public URL path
+export const UPLOAD_URL_PREFIX = '/api/uploads';         // public URL path
