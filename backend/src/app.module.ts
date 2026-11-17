@@ -10,6 +10,7 @@ import { HotelsModule } from './hotels/hotels.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ReportsModule } from './reports/reports.module';
 import { UploadsModule } from './uploads/uploads.module';
+import { BlogModule } from './blog/blog.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { UploadsModule } from './uploads/uploads.module';
     HotelsModule,
     ReportsModule,
     UploadsModule,
+    BlogModule,
   ],
   controllers: [AppController],
   providers: [AppService],
