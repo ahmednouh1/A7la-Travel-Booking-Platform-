@@ -1,4 +1,9 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model, Types } from 'mongoose';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
@@ -6,6 +11,7 @@ import { Role } from '../common/role.enum';
 import type { AuthUser } from '../common/auth-user.interface';
 import { User, UserDocument, UserStatus } from '../users/schemas/user.schema';
 import { UploadService } from '../uploads/upload.service';
+import { MAX_IMAGES_PER_ITEM } from '../uploads/upload.constants';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { SearchPostsDto } from './dto/search-posts.dto';
@@ -157,6 +163,60 @@ export class PostsService {
     await this.deletePostAndChildren(post);
     return { message: 'Post deleted' };
   }
+
+  // ---------------------------------------------------------------
+  // BLG-10 + GEN-08: author adds an image (JPG/PNG, max 5 MB, max 5 per post)
+  // ---------------------------------------------------------------
+  async addImage(id: string, userId: string, file: Express.Multer.File) {
+    const post = await this.getOwnPost(id, userId);
+    if (post.images.length >= MAX_IMAGES_PER_ITEM) {
+      throw new BadRequestException(`A post can have at most ${MAX_IMAGES_PER_ITEM} images (GEN-08)`);
+    }
+
+    const { url } = await this.uploadService.save(file); // validates type + size
+
+    // Only push if the 5th slot is still empty: safe even if two uploads arrive at the same time
+    const result = await this.postModel.updateOne(
+      { _id: post._id, [`images.${MAX_IMAGES_PER_ITEM - 1}`]: { $exists: false } },
+      { $push: { images: { url } } },
+    );
+
+    if (result.modifiedCount === 0) {
+      await this.uploadService.remove(url); // don't leave an orphan file
+      throw new BadRequestException(`A post can have at most ${MAX_IMAGES_PER_ITEM} images (GEN-08)`);
+    }
+
+    return this.getResponse(id);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-10: author removes an image
+  // ---------------------------------------------------------------
+  async removeImage(id: string, userId: string, imageId: string) {
+    const post = await this.getOwnPost(id, userId);
+    const image = post.images.id(imageId);
+    if (!image) throw new NotFoundException('Image not found');
+
+    await this.postModel.updateOne({ _id: post._id }, { $pull: { images: { _id: image._id } } });
+    await this.uploadService.remove(image.url); // after the database update succeeded
+
+    return this.getResponse(id);
+  }
+
+  // ---------------------------------------------------------------
+  // GEN-10: used by BlogModerationService (Ali's admin endpoints)
+  // ---------------------------------------------------------------
+  async setHidden(id: string, hidden: boolean) {
+    const result = await this.postModel.updateOne({ _id: id }, { isHidden: hidden });
+    if (result.matchedCount === 0) throw new NotFoundException('Post not found');
+  }
+
+  async deleteAsAdmin(id: string) {
+    const post = await this.postModel.findById(id);
+    if (!post) throw new NotFoundException('Post not found');
+    await this.deletePostAndChildren(post);
+  }
+
   // ---------------------------------------------------------------
   // Used by comments + likes: the post must be public (published, not hidden, author active)
   // ---------------------------------------------------------------
@@ -178,7 +238,7 @@ export class PostsService {
     const post = await this.postModel.findById(postId).select('likesCount commentsCount').lean();
     return { likesCount: post?.likesCount ?? 0, commentsCount: post?.commentsCount ?? 0 };
   }
-  
+
   // ===============================================================
   // Helpers
   // ===============================================================
@@ -252,7 +312,7 @@ export class PostsService {
     const post = await this.postModel.findById(id);
     if (!post) throw new NotFoundException('Post not found');
     if (post.authorId.toString() !== userId) {
-      throw new ForbiddenException('You can only edit or delete your own posts (BLG-04)');
+      throw new ForbiddenException('You can only change your own posts (BLG-04, BLG-10)');
     }
     return post;
   }

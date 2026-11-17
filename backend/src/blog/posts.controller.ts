@@ -1,10 +1,31 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiCookieAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AUTH_COOKIE } from '../auth/auth.constants';
 import { CurrentUser } from '../common/current-user.decorator';
 import type { AuthUser } from '../common/auth-user.interface';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { MAX_IMAGE_BYTES } from '../uploads/upload.constants';
 import { ApiPagination } from './api-pagination.decorator';
 import { CommentsService } from './comments.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
@@ -91,6 +112,44 @@ export class PostsController {
   @ApiResponse({ status: 403, description: 'Not your post' })
   remove(@Param('id', ParseMongoIdPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.postsService.remove(id, user.userId);
+  }
+
+  // ---------------- Images ----------------
+
+  @Post(':id/images')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOperation({ summary: 'Add an image to my post: JPG/PNG, max 5 MB, max 5 (BLG-10, GEN-08)' })
+  @ApiResponse({ status: 400, description: 'Not JPG/PNG, no file, or already 5 images' })
+  @ApiResponse({ status: 403, description: 'Not your post' })
+  @ApiResponse({ status: 413, description: 'File larger than 5 MB' })
+  addImage(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.postsService.addImage(id, user.userId, file);
+  }
+
+  @Delete(':id/images/:imageId')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Remove an image from my post (BLG-10)' })
+  @ApiResponse({ status: 403, description: 'Not your post' })
+  @ApiResponse({ status: 404, description: 'Image not found' })
+  removeImage(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Param('imageId', ParseMongoIdPipe) imageId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.postsService.removeImage(id, user.userId, imageId);
   }
 
   // ---------------- Comments ----------------

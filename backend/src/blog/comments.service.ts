@@ -76,9 +76,27 @@ export class CommentsService {
   // BLG-07: delete my comment
   async remove(id: string, userId: string) {
     const comment = await this.getOwnComment(id, userId);
+    await this.deleteComment(comment);
+    return { message: 'Comment deleted' };
+  }
+
+  // GEN-10: used by BlogModerationService (Ali's admin endpoints)
+  async setHidden(id: string, hidden: boolean) {
+    const result = await this.commentModel.updateOne({ _id: id }, { isHidden: hidden });
+    if (result.matchedCount === 0) throw new NotFoundException('Comment not found');
+  }
+
+  async deleteAsAdmin(id: string) {
+    const comment = await this.commentModel.findById(id);
+    if (!comment) throw new NotFoundException('Comment not found');
+    await this.deleteComment(comment);
+  }
+
+  // ---------- helpers ----------
+
+  private async deleteComment(comment: CommentDocument) {
     await this.commentModel.deleteOne({ _id: comment._id });
     await this.postsService.changeCounters(comment.postId, 0, -1);
-    return { message: 'Comment deleted' };
   }
 
   private async getOwnComment(id: string, userId: string) {

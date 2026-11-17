@@ -8,6 +8,7 @@ import { Like, LikeSchema } from './schemas/like.schema';
 import { PostsService } from './posts.service';
 import { LikesService } from './likes.service';
 import { CommentsService } from './comments.service';
+import { BlogModerationService } from './blog-moderation.service';
 import { PostsController } from './posts.controller';
 import { CommentsController } from './comments.controller';
 import { TagsController } from './tags.controller';
@@ -24,7 +25,7 @@ import { AuthorsController } from './authors.controller';
     UsersModule,   // author names (BLG-09 search, BLG-12 author page)
   ],
   controllers: [PostsController, CommentsController, TagsController, AuthorsController],
-  providers: [PostsService, LikesService, CommentsService],
-  exports: [PostsService, CommentsService], // Ali: hide/delete (GEN-10)
+  providers: [PostsService, LikesService, CommentsService, BlogModerationService],
+  exports: [BlogModerationService], // Ali: hide/delete posts and comments (GEN-10)
 })
 export class BlogModule {}
