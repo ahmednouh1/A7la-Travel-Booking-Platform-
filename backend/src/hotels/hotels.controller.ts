@@ -93,7 +93,7 @@ export class HotelsController {
     return this.hotelsService.findById(id);
   }
 
-  // HTL-01: Create hotel
+  // HTL-01: Create hotel (admin only)
   @Post()
   @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'Create a hotel' })
@@ -101,17 +101,13 @@ export class HotelsController {
     @Body() dto: CreateHotelDto,
     @CurrentUser() user: AuthUser,
   ) {
-    if (user.role === Role.ADMIN) {
-      return this.hotelsService.create(dto, user.userId);
+    if (user.role !== Role.ADMIN) {
+      throw new ForbiddenException(
+        'Only administrators can create hotels',
+      );
     }
 
-    if (user.role === Role.HOTEL_MOD && user.providerId) {
-      return this.hotelsService.create(dto, user.providerId);
-    }
-
-    throw new ForbiddenException(
-      'Only admins and assigned hotel moderators can create hotels',
-    );
+    return this.hotelsService.create(dto, user.userId);
   }
 
   // HTL-01: Update hotel details
@@ -231,6 +227,4 @@ export class HotelsController {
       'You can only manage your assigned hotel',
     );
   }
-
-
 }
