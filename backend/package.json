@@ -7,6 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "seed:admin": "nest build && node dist/seed/seed-admin.js",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
@@ -18,15 +19,16 @@
     "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
     "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json"
+    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
+    "seed:reference-data": "nest build && node dist/seed/seed-reference-data.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.0",
     "@nestjs/core": "^12.0.1",
-    "@nestjs/jwt": "^12.0.3",
+    "@nestjs/jwt": "^12.0.4",
     "@nestjs/mongoose": "^12.0.0",
-    "@nestjs/passport": "^12.0.0",
+    "@nestjs/passport": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
     "@nestjs/schedule": "^12.0.2",
     "@nestjs/swagger": "^12.1.0",

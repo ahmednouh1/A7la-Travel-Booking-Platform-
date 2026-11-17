@@ -30,6 +30,7 @@ const config = new DocumentBuilder()
   .setDescription('Travel API documentation')
   .setVersion('1.0')
   .addBearerAuth()
+  .addCookieAuth('access_token')
   .build();
 SwaggerModule.setup(
   'api/docs',
