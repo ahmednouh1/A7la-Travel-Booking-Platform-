@@ -4,10 +4,11 @@ import { Connection, Model, Types } from 'mongoose';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
 import { Role } from '../common/role.enum';
 import type { AuthUser } from '../common/auth-user.interface';
-import { UserStatus } from '../users/schemas/user.schema';
+import { User, UserDocument, UserStatus } from '../users/schemas/user.schema';
 import { UploadService } from '../uploads/upload.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
+import { SearchPostsDto } from './dto/search-posts.dto';
 import { AuthorInfo, PostWithAuthor, toPostResponse, toPostSummary } from './post.mapper';
 import { Comment, CommentDocument } from './schemas/comment.schema';
 import { Like, LikeDocument } from './schemas/like.schema';
@@ -15,17 +16,23 @@ import { Post, PostDocument, PostStatus } from './schemas/post.schema';
 
 const AUTHOR_FIELDS = 'firstName lastName status createdAt';
 
+// Makes user input safe inside a RegExp: "a.*b" is searched literally, not as a pattern
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 @Injectable()
 export class PostsService {
   constructor(
     @InjectModel(Post.name) private readonly postModel: Model<PostDocument>,
     @InjectModel(Comment.name) private readonly commentModel: Model<CommentDocument>,
     @InjectModel(Like.name) private readonly likeModel: Model<LikeDocument>,
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
     @InjectConnection() private readonly connection: Connection,
     private readonly uploadService: UploadService,
   ) {}
 
+  // ---------------------------------------------------------------
   // BLG-01: create as Draft (default) or Published
+  // ---------------------------------------------------------------
   async create(authorId: string, dto: CreatePostDto) {
     const status = dto.status ?? PostStatus.DRAFT;
     const post = await this.postModel.create({
@@ -39,7 +46,9 @@ export class PostsService {
     return this.getResponse(post.id);
   }
 
+  // ---------------------------------------------------------------
   // BLG-02: one post. Drafts / hidden / deactivated-author posts only for author or admin.
+  // ---------------------------------------------------------------
   async findOne(id: string, viewer: AuthUser | null) {
     const post = await this.findWithAuthor(id);
     if (!post || (!this.isPublic(post) && !this.isAuthorOrAdmin(post, viewer))) {
@@ -48,12 +57,81 @@ export class PostsService {
     return toPostResponse(post);
   }
 
+  // ---------------------------------------------------------------
   // BLG-03: my posts, including drafts, newest first
+  // ---------------------------------------------------------------
   findMine(userId: string, query: PaginationQueryDto) {
     return this.paginate({ authorId: new Types.ObjectId(userId) }, { createdAt: -1 }, query);
   }
 
+  // ---------------------------------------------------------------
+  // BLG-02 + BLG-09: public list, optional keyword + tag, ordered by interaction score
+  // ---------------------------------------------------------------
+  async search(dto: SearchPostsDto) {
+    const filter: Record<string, unknown> = await this.publicFilter();
+
+    if (dto.tag) {
+      filter.tags = dto.tag;
+    }
+
+    if (dto.q) {
+      const pattern = escapeRegex(dto.q);
+      const regex = new RegExp(pattern, 'i');
+
+      // Step 1: authors whose full name matches ("youssef tes" also matches)
+      const authorIds = await this.userModel
+        .find({
+          $expr: {
+            $regexMatch: {
+              input: { $concat: ['$firstName', ' ', '$lastName'] },
+              regex: pattern,
+              options: 'i',
+            },
+          },
+        })
+        .distinct('_id');
+
+      // Step 2: posts where title OR a tag OR the author matches
+      filter.$or = [{ title: regex }, { tags: regex }, { authorId: { $in: authorIds } }];
+    }
+
+    // BLG-09: likes + comments descending, newest first as tie-breaker
+    return this.paginate(filter, { score: -1, publishedAt: -1 }, dto);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-12: public author page
+  // ---------------------------------------------------------------
+  async getAuthorPage(authorId: string, query: PaginationQueryDto) {
+    const author = await this.userModel
+      .findById(authorId)
+      .select('firstName lastName status createdAt')
+      .lean<AuthorInfo>();
+
+    if (!author || author.status === UserStatus.DEACTIVATED) {
+      throw new NotFoundException('Author not found'); // ACC-12
+    }
+
+    const posts = await this.paginate(
+      { authorId: author._id, status: PostStatus.PUBLISHED, isHidden: false },
+      { publishedAt: -1 },
+      query,
+    );
+
+    return {
+      author: {
+        id: author._id.toString(),
+        name: `${author.firstName} ${author.lastName}`,
+        joinedAt: author.createdAt,
+      },
+      posts,
+      itineraries: [], // TODO: Ahmed's findPublicByOwner(authorId) once ITN is merged
+    };
+  }
+
+  // ---------------------------------------------------------------
   // BLG-04 + BLG-08: author edits title, body, tags, status
+  // ---------------------------------------------------------------
   async update(id: string, userId: string, dto: UpdatePostDto) {
     const post = await this.getOwnPost(id, userId);
 
@@ -71,15 +149,20 @@ export class PostsService {
     return this.getResponse(id);
   }
 
+  // ---------------------------------------------------------------
   // BLG-04: author deletes the post with its comments, likes and images
+  // ---------------------------------------------------------------
   async remove(id: string, userId: string) {
     const post = await this.getOwnPost(id, userId);
     await this.deletePostAndChildren(post);
     return { message: 'Post deleted' };
   }
 
-  // ---------- helpers (reused by search, tags, author page later) ----------
+  // ===============================================================
+  // Helpers
+  // ===============================================================
 
+  // Shared pagination for every list (GEN-05). Same response shape as the rest of the team.
   async paginate(
     filter: Record<string, unknown>,
     sort: Record<string, 1 | -1>,
@@ -102,6 +185,19 @@ export class PostsService {
       page,
       limit,
       pages: Math.ceil(total / limit),
+    };
+  }
+
+  // Published, not hidden, author not deactivated (ACC-12)
+  private async publicFilter(): Promise<Record<string, unknown>> {
+    const deactivatedIds = await this.userModel
+      .find({ status: UserStatus.DEACTIVATED })
+      .distinct('_id');
+
+    return {
+      status: PostStatus.PUBLISHED,
+      isHidden: false,
+      authorId: { $nin: deactivatedIds },
     };
   }
 

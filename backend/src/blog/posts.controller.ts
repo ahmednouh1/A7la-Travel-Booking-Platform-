@@ -5,7 +5,9 @@ import { AUTH_COOKIE } from '../auth/auth.constants';
 import { CurrentUser } from '../common/current-user.decorator';
 import type { AuthUser } from '../common/auth-user.interface';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { ApiPagination } from './api-pagination.decorator';
 import { CreatePostDto } from './dto/create-post.dto';
+import { SearchPostsDto } from './dto/search-posts.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 import { ParseMongoIdPipe } from './parse-mongo-id.pipe';
@@ -26,9 +28,19 @@ export class PostsController {
     return this.postsService.create(user.userId, dto);
   }
 
+  @Get()
+  @ApiPagination()
+  @ApiOperation({
+    summary: 'Published posts: search by title, tags or author; filter by tag (BLG-02, BLG-09)',
+  })
+  search(@Query() query: SearchPostsDto) {
+    return this.postsService.search(query);
+  }
+
   // Must be declared BEFORE ':id', otherwise "mine" would be treated as an id
   @Get('mine')
   @UseGuards(JwtAuthGuard)
+  @ApiPagination()
   @ApiOperation({ summary: 'My posts including drafts (BLG-03)' })
   findMine(@CurrentUser() user: AuthUser, @Query() query: PaginationQueryDto) {
     return this.postsService.findMine(user.userId, query);
