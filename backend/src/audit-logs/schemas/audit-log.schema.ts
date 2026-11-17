@@ -8,9 +8,6 @@ export class AuditLog {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
   actorId: Types.ObjectId;
 
-  @Prop({ required: true })
-  actorRole: string;
-
   @Prop({ required: true, index: true })
   action: string;
 
