@@ -10,3 +10,15 @@ Audit and fix the itinerary module, including Mongoose enum schema types and ind
 How the output was used:
 Used to design the itinerary schemas, ownership checks, day recalculation behavior, budget summary implementation and public itinerary cloning. The output was reviewed and adjusted before integration.
 ================================================
+================================================
+Date: 2026-11-18
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-12, GEN-08
+
+Prompt:
+Help implement activity image upload and delete endpoints by reusing the shared upload service, with JPG/PNG validation, 5 MB limits, a five-image maximum, ownership enforcement, and strict feature-branch naming.
+
+How the output was used:
+Used to design multipart upload routes and ownership-safe database updates for activity images. The shared upload service remained responsible for validation and disk storage.
+================================================
