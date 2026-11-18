@@ -200,7 +200,8 @@ export class FlightBookingsService {
           cancelled = booking;
           return;
         }
-        if (booking.status === FlightBookingStatus.CONFIRMED) {
+        const wasConfirmed = booking.status === FlightBookingStatus.CONFIRMED;
+        if (wasConfirmed) {
           const flight = await this.flights.findById(booking.flightId).session(session);
           if (!flight) throw new NotFoundException('Flight not found');
           const airline = await this.airlines.findById(flight.airlineId).session(session);
@@ -226,7 +227,7 @@ export class FlightBookingsService {
         if (!flightUpdate.matchedCount) throw new NotFoundException('Flight cabin not found');
         booking.status = FlightBookingStatus.CANCELLED;
         booking.cancelledAt = new Date();
-        if (booking.status !== FlightBookingStatus.CONFIRMED) booking.refundAmount = 0;
+        if (!wasConfirmed) booking.refundAmount = 0;
         await booking.save({ session });
         cancelled = booking;
       });
