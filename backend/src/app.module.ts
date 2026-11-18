@@ -11,6 +11,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { ReportsModule } from './reports/reports.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { BlogModule } from './blog/blog.module';
+import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { BlogModule } from './blog/blog.module';
     ReportsModule,
     UploadsModule,
     BlogModule,
+    FlightBookingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
