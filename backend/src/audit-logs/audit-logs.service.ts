@@ -4,15 +4,6 @@ import { Model, Types } from 'mongoose';
 import { AuditLog, AuditLogDocument } from './schemas/audit-log.schema';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
 
-export interface LogEntryInput {
-  actorId: string;
-  actorRole: string;
-  action: string;
-  targetType: string;
-  targetId?: string;
-  details?: Record<string, unknown>;
-}
-
 @Injectable()
 export class AuditLogsService {
   private readonly logger = new Logger(AuditLogsService.name);
@@ -22,19 +13,28 @@ export class AuditLogsService {
     private readonly auditLogModel: Model<AuditLogDocument>,
   ) {}
 
-  async log(entry: LogEntryInput): Promise<void> {
-    try {
-      await this.auditLogModel.create({
-        ...entry,
-        actorId: new Types.ObjectId(entry.actorId),
-      });
-    } catch (err) {
-      this.logger.error(
-        `Failed to write audit log: ${entry.action}`,
-        err instanceof Error ? err.stack : String(err),
-      );
-    }
+  async log(
+  actorId: string,
+  action: string,
+  targetType: string,
+  targetId?: string,
+  details?: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await this.auditLogModel.create({
+      actorId: new Types.ObjectId(actorId),
+      action,
+      targetType,
+      targetId,
+      details,
+    });
+  } catch (err) {
+    this.logger.error(
+      `Failed to write audit log: ${action}`,
+      err instanceof Error ? err.stack : String(err),
+    );
   }
+}
 
   async findAll(query: PaginationQueryDto) {
     const { page, limit, sort } = query;
