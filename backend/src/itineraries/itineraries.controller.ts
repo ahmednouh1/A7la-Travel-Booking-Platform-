@@ -1,14 +1,16 @@
-﻿import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
+﻿import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../common/auth-user.interface';
+import type { Response } from 'express';
 import { CurrentUser } from '../common/current-user.decorator';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
 import { Auth } from './auth.decorator';
-import { BudgetSummaryQueryDto, CreateItineraryDto, SearchPublicDto, UpdateItineraryDto } from './dto/itinerary.dto';
+import { AttachBookingDto, BudgetSummaryQueryDto, CreateItineraryDto, SearchPublicDto, UpdateItineraryDto } from './dto/itinerary.dto';
 import { IdParams } from './dto/params.dto';
 import { BudgetSummaryService } from './services/budget-summary.service';
 import { ItinerariesService } from './services/itineraries.service';
 import { PublicItinerariesService } from './services/public-itineraries.service';
+import { ItineraryBonusesService } from './services/itinerary-bonuses.service';
 
 /** No login needed. Registered BEFORE the private controller so "public" is never read as an id. */
 @ApiTags('Itineraries (public)')
@@ -33,6 +35,7 @@ export class ItinerariesController {
     private readonly itineraries: ItinerariesService,
     private readonly summaries: BudgetSummaryService,
     private readonly publicService: PublicItinerariesService,
+    private readonly bonuses: ItineraryBonusesService,
   ) {}
 
   @Post()
@@ -66,4 +69,19 @@ export class ItinerariesController {
   @Post(':id/clone')
   @ApiOperation({ summary: 'Clone into my private copy, keeping attribution (ITN-21)' })
   clone(@Param() params: IdParams, @CurrentUser() user: AuthUser) { return this.publicService.clone(params.id, user); }
+
+  @Post(':id/bookings')
+  @ApiOperation({ summary: 'Attach a confirmed booking to my itinerary (ITN-27 optional)' })
+  attachBooking(@Param() params: IdParams, @Body() dto: AttachBookingDto, @CurrentUser() user: AuthUser) {
+    return this.bonuses.attachBooking(params.id, dto, user);
+  }
+
+  @Get(':id/pdf')
+  @ApiOperation({ summary: 'Export itinerary as PDF (ITN-28 optional)' })
+  async pdf(@Param() params: IdParams, @CurrentUser() user: AuthUser, @Res() res: Response) {
+    const pdf = await this.bonuses.createPdf(params.id, user);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="itinerary-${params.id}.pdf"`);
+    res.send(pdf);
+  }
 }

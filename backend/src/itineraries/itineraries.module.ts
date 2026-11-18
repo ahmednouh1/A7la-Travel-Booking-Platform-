@@ -13,6 +13,7 @@ import { ExchangeRate, ExchangeRateSchema } from './schemas/exchange-rate.schema
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import { TransportCost, TransportCostSchema } from './schemas/transport-cost.schema';
 import { TransportCostsService } from './services/transport-costs.service';
+import { ItineraryBonusesService } from './services/itinerary-bonuses.service';
 import { UploadsModule } from '../uploads/uploads.module';
 
 @Module({
@@ -31,7 +32,7 @@ import { UploadsModule } from '../uploads/uploads.module';
   ],
   providers: [
     ItinerariesService, DaysService, DayItemsService, TransportCostsService,
-    BudgetSummaryService, PublicItinerariesService, FxService,
+    BudgetSummaryService, PublicItinerariesService, FxService, ItineraryBonusesService,
   ],
   exports: [ItinerariesService],
 })
