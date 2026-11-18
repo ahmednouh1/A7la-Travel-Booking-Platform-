@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
-import { ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsMongoId, IsString, Min, ValidateNested } from 'class-validator';
 
 export class PassengerBaggageDto {
   @ApiProperty({ example: 1, minimum: 0, required: false })
@@ -30,7 +30,7 @@ export class FlightPassengerDto {
 
 export class CreateFlightBookingDto {
   @ApiProperty({ example: '64f000000000000000000002' })
-  @IsString()
+  @IsMongoId()
   holdId: string;
 
   @ApiProperty({ type: [FlightPassengerDto] })
