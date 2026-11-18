@@ -145,7 +145,7 @@ export class FlightsService {
         ...(cabin ? { 'cabins.cabin': cabin.toUpperCase() } : {}),
       }).sort({ [sort]: direction }).lean();
       returnFlights = ret.map(f => ({ ...f, cabins: f.cabins.filter(c => c.availableSeats >= passengers && (!cabin || c.cabin === cabin.toUpperCase()) && (minPrice === undefined || c.price >= Number(minPrice)) && (maxPrice === undefined || c.price <= Number(maxPrice))) })).filter(f => f.cabins.length);
-      if (sort === 'price') returnFlights = returnFlights.sort((a, b) => direction * (Math.min(...a.cabins.map(c => c.price)) - Math.min(...b.cabins.map(c => c.price))));
+      if (sort === 'price') returnFlights = returnFlights.sort((a, b) => direction * (Math.min(...a.cabins.map((c: { price: number }) => c.price)) - Math.min(...b.cabins.map((c: { price: number }) => c.price))));
     }
     return { items, returnFlights, total, page: pageNo, limit: pageSize, pages: Math.ceil(total / pageSize), tripType };
   }
