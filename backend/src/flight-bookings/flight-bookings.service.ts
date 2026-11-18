@@ -52,6 +52,7 @@ export class FlightBookingsService {
         const flight = await this.flights.findOneAndUpdate(
           {
             _id: dto.flightId,
+            departureAt: { $gt: now },
             status: { $ne: 'CANCELLED' },
             cabins: {
               $elemMatch: {
@@ -102,28 +103,38 @@ export class FlightBookingsService {
     if (!Types.ObjectId.isValid(dto.holdId)) {
       throw new BadRequestException('Invalid hold id');
     }
-    const booking = await this.bookings.findOne({
-      _id: dto.holdId,
-      userId: user.userId,
-      status: FlightBookingStatus.HELD,
-      holdExpiresAt: { $gt: new Date() },
-    });
-    if (!booking) throw new NotFoundException('Active flight hold not found or expired');
-    if (dto.passengers.length !== booking.passengerCount) {
-      throw new BadRequestException('Passenger details count must match the held seat count');
-    }
-
-    booking.passengers = dto.passengers.map((passenger) => ({
-      ...passenger,
-      dateOfBirth: new Date(passenger.dateOfBirth),
-      baggage: {
-        checkedBags: passenger.baggage?.checkedBags ?? 0,
-        cabinBags: passenger.baggage?.cabinBags ?? 1,
-        extraBaggageKg: passenger.baggage?.extraBaggageKg ?? 0,
+    const booking = await this.bookings.findOneAndUpdate(
+      {
+        _id: dto.holdId,
+        userId: user.userId,
+        status: FlightBookingStatus.HELD,
+        holdExpiresAt: { $gt: new Date() },
+        passengerCount: dto.passengers.length,
       },
-    })) as never;
-    booking.status = FlightBookingStatus.PENDING_PAYMENT;
-    await booking.save();
+      {
+        $set: {
+          passengers: dto.passengers.map((passenger) => ({
+            ...passenger,
+            dateOfBirth: new Date(passenger.dateOfBirth),
+            baggage: {
+              checkedBags: passenger.baggage?.checkedBags ?? 0,
+              cabinBags: passenger.baggage?.cabinBags ?? 1,
+              extraBaggageKg: passenger.baggage?.extraBaggageKg ?? 0,
+            },
+          })),
+          status: FlightBookingStatus.PENDING_PAYMENT,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!booking) {
+      const hold = await this.bookings.findOne({ _id: dto.holdId, userId: user.userId });
+      if (!hold) throw new NotFoundException('Flight hold not found');
+      if (hold.passengerCount !== dto.passengers.length) {
+        throw new BadRequestException('Passenger details count must match the held seat count');
+      }
+      throw new ConflictException('This hold is no longer active or has already been used');
+    }
     return {
       message: 'Passenger details saved. Booking is awaiting payment confirmation.',
       booking,
@@ -210,11 +221,16 @@ export class FlightBookingsService {
           const deadlineHours = Number(policy.deadlineHours ?? 0);
           const fee = Number(policy.fee ?? 0);
           const deadline = new Date(flight.departureAt.getTime() - deadlineHours * 3_600_000);
-          if (!refundable || new Date() > deadline) {
-            throw new BadRequestException('This ticket is not refundable under the airline cancellation policy');
-          }
-          booking.refundAmount = Math.max(0, booking.agreedPrice - fee);
-          booking.cancellationPolicySnapshot = { ...policy, evaluatedAt: new Date(), deadline };
+          const eligibleForRefund = refundable && new Date() <= deadline;
+          booking.refundAmount = eligibleForRefund
+            ? Math.max(0, booking.agreedPrice - fee)
+            : 0;
+          booking.cancellationPolicySnapshot = {
+            ...policy,
+            evaluatedAt: new Date(),
+            deadline,
+            eligibleForRefund,
+          };
         } else if (![FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT].includes(booking.status)) {
           throw new BadRequestException('This booking cannot be cancelled');
         }
