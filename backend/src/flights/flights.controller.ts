@@ -9,7 +9,7 @@ import { RolesGuard } from '../common/roles.guard';
 import { Roles } from '../common/roles.decorator';
 import { Role } from '../common/role.enum';
 import { CurrentUser } from '../common/current-user.decorator';
-import { AuthUser } from '../common/auth-user.interface';
+import type { AuthUser } from '../common/auth-user.interface';
 
 @ApiTags('Airlines & Flights')
 @ApiCookieAuth('access_token')
@@ -106,11 +106,3 @@ export class FlightsController {
   }
 }
 
-import { IsIn, IsInt, IsNumber, IsString, Min } from 'class-validator';
-import { Type } from 'class-transformer';
-export class CreateCabinDto {
-  @IsString() cabinId: string;
-  @IsIn(['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST']) cabin: string;
-  @Type(() => Number) @IsNumber() @Min(0) price: number;
-  @Type(() => Number) @IsInt() @Min(0) totalSeats: number;
-}
