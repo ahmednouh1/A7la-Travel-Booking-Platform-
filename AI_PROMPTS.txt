@@ -34,3 +34,51 @@ Create independent unit tests for itinerary ownership, creation, deletion, publi
 How the output was used:
 Used to add three Jest service suites covering itinerary, public itinerary and day behavior. The tests were run and passed before committing.
 ================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-01, ACC-04, ACC-05, ACC-06, ACC-19
+
+Prompt:
+How to implement register / login / logout / me in NestJS + MongoDB with a JWT stored in an httpOnly cookie, failed-login lockout, blocking suspended accounts, and a JwtAuthGuard that fills the shared AuthUser (userId, email, role, providerId) for the other modules.
+
+How the output was used:
+Used as the base for the User schema, AuthService, JwtStrategy (reads the token from the cookie), JwtAuthGuard and AuthController. I reviewed every file, fixed the env variable name in app.module (MONGO_URI -> MONGODB_URI) and tested all endpoints in Swagger.
+================================================
+================================================
+Date: 2026-11-13
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-07a, ACC-08, ACC-09, ACC-11, ACC-12
+
+Prompt:
+Add profile view/update, account deactivation, change-password (requires the current password), an ADMIN-only reset-password endpoint and a seed script that creates the first admin from .env.
+
+How the output was used:
+Used to write UsersController, the profile/password DTOs, AdminUsersController and seed-admin.ts, with the password rules shared in auth.constants.ts. Reviewed the code and verified it with an end-to-end script against the team Atlas database (25/25 checks passed).
+================================================
+================================================
+Date: 2026-11-14
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: (setup) shared database and environment
+
+Prompt:
+Step-by-step help creating the shared MongoDB Atlas free cluster, network access and the backend .env values (MONGODB_URI, JWT_SECRET, admin credentials) for the whole team.
+
+How the output was used:
+Followed the steps to create the team cluster and .env; diagnosed a "bad auth" error (password copied wrongly) and reset the database user password. The .env is not committed.
+================================================
+================================================
+Date: 2026-11-19
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: HTL-23, HTL-24
+
+Prompt:
+Implement hotel reviews on top of the existing HotelBooking schema: only the booking owner can review, only after a confirmed stay whose check-out has passed, one review per booking, author-only edit/delete, and a public paginated list of a hotel's reviews with the average rating.
+
+How the output was used:
+Used to create the reviews module (schema with a unique bookingId, DTOs, service, controller). Reviewed the eligibility rules against the hotel booking statuses and tested with an end-to-end script (17/17 checks passed) before opening the PR.
+================================================
