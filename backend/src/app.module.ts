@@ -12,6 +12,8 @@ import { ReportsModule } from './reports/reports.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { BlogModule } from './blog/blog.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({
   imports: [
@@ -31,6 +33,8 @@ import { ItinerariesModule } from './itineraries/itineraries.module';
     UploadsModule,
     BlogModule,
     ItinerariesModule,
+    NotificationsModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
