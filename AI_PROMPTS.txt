@@ -35,16 +35,52 @@ How the output was used:
 Used to add three Jest service suites covering itinerary, public itinerary and day behavior. The tests were run and passed before committing.
 ================================================
 ================================================
+Date: 2026-11-05
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Milestone 1 planning (all requirements)
+
+Prompt:
+This is my project (project description PDF). Tell me how to start Milestone 1 for me and my team step by step. Then: divide the work on us, we are 8 members and Ali is the leader, and tell me who depends on who.
+
+How the output was used:
+Used to plan the team split per module (requirement IDs per member), the order of work based on dependencies, the Git branch/PR workflow and the timeline to 20/11. I shared the plan with the team and adjusted the assignments with them.
+================================================
+================================================
+Date: 2026-11-05
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: (setup) development environment
+
+Prompt:
+Let's begin with the setup for each member from scratch step by step. How to make sure what I have already installed and what is still needed?
+
+How the output was used:
+Used to check and install Node.js, Git, VS Code, the Nest CLI and MongoDB Compass on my Mac, and to fix the VS Code 'code' command.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-04, ACC-19 (review of Ali's common PRs)
+
+Prompt:
+Ali asked me to review his pull requests and check that AuthUser matches my JWT strategy. Explain to me in a simple way what we are doing now and how it is related to my task. What is meant by the tsconfig.build.tsbuildinfo comment?
+
+How the output was used:
+Used to understand the Role / BookingStatus enums, the decorators and the RolesGuard before approving them. I suggested adding providerId to AuthUser so airline and hotel moderators can be checked against their own provider, and reported that tsbuildinfo should be in .gitignore.
+================================================
+================================================
 Date: 2026-11-09
 Student: Kirolous Bassem Ekladios
 Tool: Claude
 Related Requirement: ACC-01, ACC-04, ACC-05, ACC-06, ACC-19
 
 Prompt:
-How to implement register / login / logout / me in NestJS + MongoDB with a JWT stored in an httpOnly cookie, failed-login lockout, blocking suspended accounts, and a JwtAuthGuard that fills the shared AuthUser (userId, email, role, providerId) for the other modules.
+Tell me what I should do now in my part step by step (auth). Why do I need the MONGODB_URI and JWT_SECRET? What is this error (the application exited with code 1)?
 
 How the output was used:
-Used as the base for the User schema, AuthService, JwtStrategy (reads the token from the cookie), JwtAuthGuard and AuthController. I reviewed every file, fixed the env variable name in app.module (MONGO_URI -> MONGODB_URI) and tested all endpoints in Swagger.
+Used as the base for the User schema, AuthService, JwtStrategy (reads the JWT from an httpOnly cookie), JwtAuthGuard and the register / login / logout / me endpoints with failed-login lockout. I understood that the error came from the missing .env values, fixed app.module to read MONGODB_URI, reviewed every file and tested the endpoints.
 ================================================
 ================================================
 Date: 2026-11-13
@@ -53,22 +89,22 @@ Tool: Claude
 Related Requirement: ACC-07a, ACC-08, ACC-09, ACC-11, ACC-12
 
 Prompt:
-Add profile view/update, account deactivation, change-password (requires the current password), an ADMIN-only reset-password endpoint and a seed script that creates the first admin from .env.
+Continue now my task (profile, change password, admin reset password, admin seed). Could you do this by yourself?
 
 How the output was used:
-Used to write UsersController, the profile/password DTOs, AdminUsersController and seed-admin.ts, with the password rules shared in auth.constants.ts. Reviewed the code and verified it with an end-to-end script against the team Atlas database (25/25 checks passed).
+The AI wrote the users controller, the profile / password DTOs, the admin reset-password endpoint and the seed-admin script in my project. I reviewed the code, committed it and verified it with an end-to-end test script against the team database (25/25 checks passed).
 ================================================
 ================================================
 Date: 2026-11-14
 Student: Kirolous Bassem Ekladios
 Tool: Claude
-Related Requirement: (setup) shared database and environment
+Related Requirement: (setup) shared database and .env
 
 Prompt:
-Step-by-step help creating the shared MongoDB Atlas free cluster, network access and the backend .env values (MONGODB_URI, JWT_SECRET, admin credentials) for the whole team.
+Let's try to do the Atlas cluster. Should every member fill his own username in the .env or work with mine? What is this error (MongoServerError: bad auth)?
 
 How the output was used:
-Followed the steps to create the team cluster and .env; diagnosed a "bad auth" error (password copied wrongly) and reset the database user password. The .env is not committed.
+Used to create the free Atlas cluster for the team, open network access and fill the backend .env. I learned that 'bad auth' meant a wrong password, reset the database user password and confirmed the connection by seeding the admin. The .env is not committed.
 ================================================
 ================================================
 Date: 2026-11-19
@@ -77,8 +113,8 @@ Tool: Claude
 Related Requirement: HTL-23, HTL-24
 
 Prompt:
-Implement hotel reviews on top of the existing HotelBooking schema: only the booking owner can review, only after a confirmed stay whose check-out has passed, one review per booking, author-only edit/delete, and a public paginated list of a hotel's reviews with the average rating.
+Hamza and David told me that they have finished their tasks, could I now continue and complete my task (hotel reviews)?
 
 How the output was used:
-Used to create the reviews module (schema with a unique bookingId, DTOs, service, controller). Reviewed the eligibility rules against the hotel booking statuses and tested with an end-to-end script (17/17 checks passed) before opening the PR.
+Used to create the reviews module on top of Hamza's HotelBooking schema: only the booking owner can review, only a CONFIRMED booking whose check-out has passed, one review per booking, author-only edit/delete and a public paginated list with the average rating. Tested with an end-to-end script (17/17 checks passed) before opening the PR.
 ================================================
