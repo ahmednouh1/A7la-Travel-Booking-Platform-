@@ -13,10 +13,12 @@ import { ExchangeRate, ExchangeRateSchema } from './schemas/exchange-rate.schema
 import { Itinerary, ItinerarySchema } from './schemas/itinerary.schema';
 import { TransportCost, TransportCostSchema } from './schemas/transport-cost.schema';
 import { TransportCostsService } from './services/transport-costs.service';
+import { FlightsModule } from '../flights/flights.module';
 import { UploadsModule } from '../uploads/uploads.module';
 
 @Module({
   imports: [
+    FlightsModule,
     UploadsModule,
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
