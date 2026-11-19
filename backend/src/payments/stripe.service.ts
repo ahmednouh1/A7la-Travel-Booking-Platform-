@@ -1,4 +1,8 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 
@@ -10,11 +14,16 @@ export class StripeService {
 
   constructor(private config: ConfigService) {}
 
+  private get secretKey(): string | undefined {
+    return (
+      this.config.get<string>('STRIPE_SECRET_KEY') ??
+      this.config.get<string>('STRIP_SECRET_KEY')
+    );
+  }
+
   private get stripe(): Stripe {
     if (!this.client) {
-      const key =
-        this.config.get<string>('STRIPE_SECRET_KEY') ??
-        this.config.get<string>('STRIP_SECRET_KEY');
+      const key = this.secretKey;
       if (!key) {
         throw new ServiceUnavailableException('Stripe is not configured');
       }
@@ -51,6 +60,21 @@ export class StripeService {
     paymentIntentId: string,
   ): Promise<Stripe.PaymentIntent> {
     return this.stripe.paymentIntents.cancel(paymentIntentId);
+  }
+
+  async confirmWithTestCard(
+    paymentIntentId: string,
+    paymentMethod: string,
+  ): Promise<Stripe.PaymentIntent> {
+    if (!this.secretKey?.startsWith('sk_test_')) {
+      throw new ForbiddenException(
+        'Test cards only work with a Stripe test key',
+      );
+    }
+    return this.stripe.paymentIntents.confirm(paymentIntentId, {
+      payment_method: paymentMethod,
+      return_url: this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000',
+    });
   }
 
   async createRefund(

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -13,7 +14,7 @@ import type Stripe from 'stripe';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BookingAdapterService } from './booking-adapter.service';
 import { BookingType } from './booking-type.enum';
-import { CreatePaymentDto } from './dto/create-payment.dto';
+import { CreatePaymentDto, TestCard } from './dto/create-payment.dto';
 import { PoliciesService } from './policies.service';
 import { RefundsService } from './refunds.service';
 import { Payment, PaymentDocument, PaymentStatus } from './schemas/payment.schema';
@@ -32,7 +33,11 @@ export class PaymentsService {
     private notifications: NotificationsService,
   ) {}
 
-  private toResponse(payment: PaymentDocument, clientSecret?: string | null) {
+  private toResponse(
+    payment: PaymentDocument,
+    clientSecret?: string | null,
+    message?: string,
+  ) {
     return {
       paymentId: payment._id.toString(),
       bookingType: payment.bookingType,
@@ -41,6 +46,7 @@ export class PaymentsService {
       currency: payment.currency,
       status: payment.status,
       clientSecret: clientSecret ?? undefined,
+      message,
     };
   }
 
@@ -53,6 +59,29 @@ export class PaymentsService {
       throw new NotFoundException('Payment not found');
     }
     return payment;
+  }
+
+  private async applyTestCard(
+    payment: PaymentDocument,
+    intentId: string,
+    testCard?: TestCard,
+  ): Promise<string | undefined> {
+    if (!testCard) {
+      return undefined;
+    }
+    const method =
+      testCard === TestCard.DECLINED ? 'pm_card_chargeDeclined' : 'pm_card_visa';
+    try {
+      await this.stripe.confirmWithTestCard(intentId, method);
+      return 'Test card sent to Stripe. The booking is confirmed when the webhook arrives.';
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      payment.status = PaymentStatus.FAILED;
+      await payment.save();
+      return 'The test card was declined. You can retry before the hold expires.';
+    }
   }
 
   async create(dto: CreatePaymentDto, userId: string) {
@@ -79,7 +108,7 @@ export class PaymentsService {
       })
       .exec();
     if (existing) {
-      return this.retry(existing._id.toString(), userId);
+      return this.retry(existing._id.toString(), userId, dto.testCard);
     }
 
     const intent = await this.stripe.createPaymentIntent(
@@ -97,10 +126,11 @@ export class PaymentsService {
       currency: PLATFORM_CURRENCY,
       status: PaymentStatus.PENDING,
     });
-    return this.toResponse(payment, intent.client_secret);
+    const message = await this.applyTestCard(payment, intent.id, dto.testCard);
+    return this.toResponse(payment, intent.client_secret, message);
   }
 
-  async retry(id: string, userId: string) {
+  async retry(id: string, userId: string, testCard?: TestCard) {
     const payment = await this.findOwned(id, userId);
     if (payment.status === PaymentStatus.SUCCEEDED) {
       throw new ConflictException('This payment already succeeded');
@@ -128,7 +158,8 @@ export class PaymentsService {
     }
     payment.status = PaymentStatus.PENDING;
     await payment.save();
-    return this.toResponse(payment, intent.client_secret);
+    const message = await this.applyTestCard(payment, intent.id, testCard);
+    return this.toResponse(payment, intent.client_secret, message);
   }
 
   async findOne(id: string, userId: string) {

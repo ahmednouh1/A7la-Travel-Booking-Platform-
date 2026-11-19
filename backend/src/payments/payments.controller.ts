@@ -13,7 +13,7 @@ import type { RawBodyRequest } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { PaymentsService } from './payments.service';
-import { CreatePaymentDto } from './dto/create-payment.dto';
+import { CreatePaymentDto, RetryPaymentDto } from './dto/create-payment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AUTH_COOKIE } from '../auth/auth.constants';
 import { CurrentUser } from '../common/current-user.decorator';
@@ -51,8 +51,12 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard)
   @ApiCookieAuth(AUTH_COOKIE)
   @ApiOperation({ summary: 'Retry a failed payment before the hold expires (PAY-01)' })
-  retry(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.payments.retry(id, user.userId);
+  retry(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: RetryPaymentDto,
+  ) {
+    return this.payments.retry(id, user.userId, dto.testCard);
   }
 
   @Get(':id')
