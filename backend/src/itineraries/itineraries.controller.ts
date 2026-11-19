@@ -66,6 +66,12 @@ export class ItinerariesController {
     return this.summaries.summary(params.id, query.currency, user);
   }
 
+  @Get(':id/flights')
+  @ApiOperation({ summary: 'Search flights from itinerary context (ITN-26)' })
+  searchFlights(@Param() params: IdParams, @Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
+    return this.itineraries.searchFlights(params.id, query, user);
+  }
+
   @Post(':id/clone')
   @ApiOperation({ summary: 'Clone into my private copy, keeping attribution (ITN-21)' })
   clone(@Param() params: IdParams, @CurrentUser() user: AuthUser) { return this.publicService.clone(params.id, user); }
