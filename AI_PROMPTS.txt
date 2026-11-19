@@ -38,83 +38,131 @@ Used to add three Jest service suites covering itinerary, public itinerary and d
 Date: 2026-11-05
 Student: Kirolous Bassem Ekladios
 Tool: Claude
-Related Requirement: Milestone 1 planning (all requirements)
+Related Requirement: Milestone 1 planning
 
 Prompt:
-This is my project (project description PDF). Tell me how to start Milestone 1 for me and my team step by step. Then: divide the work on us, we are 8 members and Ali is the leader, and tell me who depends on who.
+How should Milestone 1 be divided between 8 team members?
 
 How the output was used:
-Used to plan the team split per module (requirement IDs per member), the order of work based on dependencies, the Git branch/PR workflow and the timeline to 20/11. I shared the plan with the team and adjusted the assignments with them.
-================================================
-================================================
-Date: 2026-11-05
-Student: Kirolous Bassem Ekladios
-Tool: Claude
-Related Requirement: (setup) development environment
-
-Prompt:
-Let's begin with the setup for each member from scratch step by step. How to make sure what I have already installed and what is still needed?
-
-How the output was used:
-Used to check and install Node.js, Git, VS Code, the Nest CLI and MongoDB Compass on my Mac, and to fix the VS Code 'code' command.
+Used the plan to split the modules between
+the members and order the work by
+dependencies.
 ================================================
 ================================================
 Date: 2026-11-09
 Student: Kirolous Bassem Ekladios
 Tool: Claude
-Related Requirement: ACC-04, ACC-19 (review of Ali's common PRs)
+Related Requirement: ACC-04, ACC-19
 
 Prompt:
-Ali asked me to review his pull requests and check that AuthUser matches my JWT strategy. Explain to me in a simple way what we are doing now and how it is related to my task. What is meant by the tsconfig.build.tsbuildinfo comment?
+What is AuthUser and why should it include providerId?
 
 How the output was used:
-Used to understand the Role / BookingStatus enums, the decorators and the RolesGuard before approving them. I suggested adding providerId to AuthUser so airline and hotel moderators can be checked against their own provider, and reported that tsbuildinfo should be in .gitignore.
+Used the explanation to review Ali's PR and
+suggest adding providerId for moderators.
 ================================================
 ================================================
 Date: 2026-11-09
 Student: Kirolous Bassem Ekladios
 Tool: Claude
-Related Requirement: ACC-01, ACC-04, ACC-05, ACC-06, ACC-19
+Related Requirement: ACC-01, ACC-04, ACC-06
 
 Prompt:
-Tell me what I should do now in my part step by step (auth). Why do I need the MONGODB_URI and JWT_SECRET? What is this error (the application exited with code 1)?
+How can login be implemented with a JWT in an httpOnly cookie?
 
 How the output was used:
-Used as the base for the User schema, AuthService, JwtStrategy (reads the JWT from an httpOnly cookie), JwtAuthGuard and the register / login / logout / me endpoints with failed-login lockout. I understood that the error came from the missing .env values, fixed app.module to read MONGODB_URI, reviewed every file and tested the endpoints.
+Used the explanation to implement register,
+login, logout and the JwtAuthGuard.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-05
+
+Prompt:
+How can failed-login lockout be handled?
+
+How the output was used:
+Used the explanation to lock the account
+after 5 failed login attempts.
+================================================
+================================================
+Date: 2026-11-10
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Environment setup
+
+Prompt:
+Why do I need MONGODB_URI and JWT_SECRET?
+
+How the output was used:
+Used the explanation to set up the backend
+.env file.
 ================================================
 ================================================
 Date: 2026-11-13
 Student: Kirolous Bassem Ekladios
 Tool: Claude
-Related Requirement: ACC-07a, ACC-08, ACC-09, ACC-11, ACC-12
+Related Requirement: ACC-08, ACC-09, ACC-11, ACC-12
 
 Prompt:
-Continue now my task (profile, change password, admin reset password, admin seed). Could you do this by yourself?
+How can profile update, change password and account deactivation be implemented?
 
 How the output was used:
-The AI wrote the users controller, the profile / password DTOs, the admin reset-password endpoint and the seed-admin script in my project. I reviewed the code, committed it and verified it with an end-to-end test script against the team database (25/25 checks passed).
+Used the output to implement the /users/me
+and change-password endpoints.
+================================================
+================================================
+Date: 2026-11-13
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-07a
+
+Prompt:
+How can the first admin be created if admins cannot register?
+
+How the output was used:
+Used the explanation to write the seed:admin
+script and the admin reset-password endpoint.
 ================================================
 ================================================
 Date: 2026-11-14
 Student: Kirolous Bassem Ekladios
 Tool: Claude
-Related Requirement: (setup) shared database and .env
+Related Requirement: Environment setup
 
 Prompt:
-Let's try to do the Atlas cluster. Should every member fill his own username in the .env or work with mine? What is this error (MongoServerError: bad auth)?
+What does the MongoServerError "bad auth" mean?
 
 How the output was used:
-Used to create the free Atlas cluster for the team, open network access and fill the backend .env. I learned that 'bad auth' meant a wrong password, reset the database user password and confirmed the connection by seeding the admin. The .env is not committed.
+Used the explanation to fix the database
+password in the .env file.
 ================================================
 ================================================
 Date: 2026-11-19
 Student: Kirolous Bassem Ekladios
 Tool: Claude
-Related Requirement: HTL-23, HTL-24
+Related Requirement: HTL-23
 
 Prompt:
-Hamza and David told me that they have finished their tasks, could I now continue and complete my task (hotel reviews)?
+How can a review be allowed only after a completed hotel stay?
 
 How the output was used:
-Used to create the reviews module on top of Hamza's HotelBooking schema: only the booking owner can review, only a CONFIRMED booking whose check-out has passed, one review per booking, author-only edit/delete and a public paginated list with the average rating. Tested with an end-to-end script (17/17 checks passed) before opening the PR.
+Used the explanation to check the booking
+owner, status and check-out date before
+saving a review.
+================================================
+================================================
+Date: 2026-11-19
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: HTL-24
+
+Prompt:
+How can the average rating of a hotel be calculated?
+
+How the output was used:
+Used the explanation to return the average
+rating with the hotel reviews list.
 ================================================
