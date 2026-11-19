@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Param, Patch, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Param, Patch, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../common/auth-user.interface';
 import { CurrentUser } from '../common/current-user.decorator';
 import { Auth } from './auth.decorator';
@@ -7,6 +8,8 @@ import { DayItemsService } from './services/day-items.service';
 import { CreateActivityDto, CreateBudgetDto, CreateTransportCostDto, UpdateActivityDto, UpdateBudgetDto, UpdateTransportCostDto } from './dto/items.dto';
 import { DayParams, IdParams } from './dto/params.dto';
 import { TransportCostsService } from './services/transport-costs.service';
+import { ParseMongoIdPipe } from '../common/parse-mongo-id.pipe';
+import { MAX_IMAGE_BYTES } from '../uploads/upload.constants';
 
 @ApiTags('Itinerary activities')
 @Auth()
@@ -25,6 +28,38 @@ export class ActivitiesController {
   @Delete('activities/:id')
   @ApiOperation({ summary: 'Delete an activity (ITN-10)' })
   remove(@Param() p: IdParams, @CurrentUser() user: AuthUser) { return this.items.remove('activities', p.id, user); }
+
+  @Post('activities/:id/images')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOperation({ summary: 'Add an activity image: JPG/PNG, max 5 MB, max 5 (ITN-12, GEN-08)' })
+  @ApiResponse({ status: 400, description: 'Invalid image or activity already has 5 images' })
+  @ApiResponse({ status: 413, description: 'File larger than 5 MB' })
+  addImage(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.items.addActivityImage(id, file, user);
+  }
+
+  @Delete('activities/:id/images/:imageId')
+  @ApiOperation({ summary: 'Delete an activity image (ITN-12)' })
+  @ApiResponse({ status: 404, description: 'Activity or image not found' })
+  removeImage(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Param('imageId', ParseMongoIdPipe) imageId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.items.removeActivityImage(id, imageId, user);
+  }
 }
 
 @ApiTags('Itinerary budgets')
