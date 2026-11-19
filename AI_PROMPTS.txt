@@ -26,6 +26,18 @@ Used to design multipart upload routes and ownership-safe database updates for a
 Date: 2026-11-18
 Student: Ahmed Hany
 Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-27, ITN-28
+
+Prompt:
+Implement optional itinerary attachment and PDF export features. Use a pdf library for server-side PDF generation and attach only confirmed hotel bookings until Flight Booking support is merged.
+
+How the output was used:
+Used to design the booking-attachment DTO/schema, hotel confirmation validation, PDF response handling, and a separate feature branch.
+================================================
+================================================
+Date: 2026-11-18
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
 Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-21
 
 Prompt:
