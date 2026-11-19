@@ -58,3 +58,135 @@ After David's flight search module was merged into develop, add the owned-itiner
 How the output was used:
 Used to add ITN-26 ownership verification, FlightsModule integration, and the itinerary flight-search controller route. The implementation was built and tested.
 ================================================
+================================================
+Date: 2026-11-05
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Milestone 1 planning
+
+Prompt:
+How should Milestone 1 be divided between 8 team members?
+
+How the output was used:
+Used the plan to split the modules between
+the members and order the work by
+dependencies.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-04, ACC-19
+
+Prompt:
+What is AuthUser and why should it include providerId?
+
+How the output was used:
+Used the explanation to review Ali's PR and
+suggest adding providerId for moderators.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-01, ACC-04, ACC-06
+
+Prompt:
+How can login be implemented with a JWT in an httpOnly cookie?
+
+How the output was used:
+Used the explanation to implement register,
+login, logout and the JwtAuthGuard.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-05
+
+Prompt:
+How can failed-login lockout be handled?
+
+How the output was used:
+Used the explanation to lock the account
+after 5 failed login attempts.
+================================================
+================================================
+Date: 2026-11-10
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Environment setup
+
+Prompt:
+Why do I need MONGODB_URI and JWT_SECRET?
+
+How the output was used:
+Used the explanation to set up the backend
+.env file.
+================================================
+================================================
+Date: 2026-11-13
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-08, ACC-09, ACC-11, ACC-12
+
+Prompt:
+How can profile update, change password and account deactivation be implemented?
+
+How the output was used:
+Used the output to implement the /users/me
+and change-password endpoints.
+================================================
+================================================
+Date: 2026-11-13
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-07a
+
+Prompt:
+How can the first admin be created if admins cannot register?
+
+How the output was used:
+Used the explanation to write the seed:admin
+script and the admin reset-password endpoint.
+================================================
+================================================
+Date: 2026-11-14
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Environment setup
+
+Prompt:
+What does the MongoServerError "bad auth" mean?
+
+How the output was used:
+Used the explanation to fix the database
+password in the .env file.
+================================================
+================================================
+Date: 2026-11-19
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: HTL-23
+
+Prompt:
+How can a review be allowed only after a completed hotel stay?
+
+How the output was used:
+Used the explanation to check the booking
+owner, status and check-out date before
+saving a review.
+================================================
+================================================
+Date: 2026-11-19
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: HTL-24
+
+Prompt:
+How can the average rating of a hotel be calculated?
+
+How the output was used:
+Used the explanation to return the average
+rating with the hotel reviews list.
+================================================
