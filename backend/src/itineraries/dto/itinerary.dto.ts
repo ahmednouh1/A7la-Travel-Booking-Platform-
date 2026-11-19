@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
-import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsMongoId, IsOptional, IsString, Length, Min } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsMongoId, IsOptional, IsString, Length, Min } from 'class-validator';
 import { PaginationQueryDto } from '../../common/pagination-query.dto';
 import { LIMITS } from '../itineraries.constants';
 import { CurrencyCode } from './currency-code.decorator';
@@ -33,4 +33,14 @@ export class SearchPublicDto extends PaginationQueryDto {
 
 export class BudgetSummaryQueryDto {
   @CurrencyCode(false) currency?: string;
+}
+
+export class AttachBookingDto {
+  @ApiProperty({ enum: ['flight', 'hotel'] })
+  @IsEnum(['flight', 'hotel'])
+  bookingType: 'flight' | 'hotel';
+
+  @ApiProperty({ example: '507f1f77bcf86cd799439011' })
+  @IsMongoId()
+  bookingId: string;
 }

@@ -55,6 +55,13 @@ export class Itinerary {
   // Attribution (ITN-21): only filled on clones
   @Prop({ type: Types.ObjectId, ref: 'Itinerary', default: null }) clonedFrom: Types.ObjectId | null;
   @Prop({ type: Types.ObjectId, ref: 'User', default: null }) originalAuthor: Types.ObjectId | null;
+  @Prop({
+    type: [{
+      bookingType: { type: String, enum: ['flight', 'hotel'], required: true },
+      bookingId: { type: Types.ObjectId, required: true },
+    }],
+    default: [],
+  }) bookings: { bookingType: 'flight' | 'hotel'; bookingId: Types.ObjectId }[];
 }
 
 export type ItineraryDocument = HydratedDocument<Itinerary>;
