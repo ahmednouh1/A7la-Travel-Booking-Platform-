@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import mongoose from 'mongoose';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import 'dotenv/config';
 
 type Row = Record<string, string>;
 function parseCsv(text: string): Row[] {
@@ -64,7 +65,7 @@ async function main() {
   await upsert('cities', cities, r => ({
     id: required(r, 'city id', 'id', 'cityid', 'city_id'),
     name: required(r, 'city name', 'name', 'city', 'cityname'),
-    countryId: required(r, 'country id', 'countryid', 'country_id', 'country'),
+    countryId: required(r, 'country id', 'countryid', 'country_id',  'countrycode'),
     ...(value(r, 'countrycode', 'country_code') ? { countryCode: value(r, 'countrycode', 'country_code') } : {}),
   }), 'id');
   await upsert('airports', airports, r => ({
@@ -72,7 +73,7 @@ async function main() {
     iataCode: required(r, 'IATA code', 'iata', 'iata_code', 'iatacode', 'code').toUpperCase(),
     name: required(r, 'airport name', 'name', 'airport', 'airportname'),
     cityId: required(r, 'city id', 'cityid', 'city_id', 'city'),
-    countryId: required(r, 'country id', 'countryid', 'country_id', 'country'),
+    countryId: required(r, 'country id', 'countryid', 'country_id', 'countrycode'),
     timeZone: required(r, 'IANA time zone', 'timezone', 'time_zone', 'iana_timezone', 'iana_timezone_name'),
     ...(value(r, 'latitude', 'lat') ? { latitude: Number(value(r, 'latitude', 'lat')) } : {}),
     ...(value(r, 'longitude', 'lon', 'lng') ? { longitude: Number(value(r, 'longitude', 'lon', 'lng')) } : {}),
