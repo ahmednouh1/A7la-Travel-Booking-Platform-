@@ -105,4 +105,3 @@ export class FlightsController {
     return this.service.updateAirline(id, { cancellationPolicy: policy }, user);
   }
 }
-

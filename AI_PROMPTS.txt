@@ -1,0 +1,192 @@
+================================================
+Date: 2026-11-18
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-10, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21
+
+Prompt:
+Audit and fix the itinerary module, including Mongoose enum schema types and independent itinerary, day, budget, transport-cost, public-search and clone behavior.
+
+How the output was used:
+Used to design the itinerary schemas, ownership checks, day recalculation behavior, budget summary implementation and public itinerary cloning. The output was reviewed and adjusted before integration.
+================================================
+================================================
+Date: 2026-11-18
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-12, GEN-08
+
+Prompt:
+Help implement activity image upload and delete endpoints by reusing the shared upload service, with JPG/PNG validation, 5 MB limits, a five-image maximum, ownership enforcement, and strict feature-branch naming.
+
+How the output was used:
+Used to design multipart upload routes and ownership-safe database updates for activity images. The shared upload service remained responsible for validation and disk storage.
+================================================
+================================================
+Date: 2026-11-18
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-27, ITN-28
+
+Prompt:
+Implement optional itinerary attachment and PDF export features. Use a pdf library for server-side PDF generation and attach only confirmed hotel bookings until Flight Booking support is merged.
+
+How the output was used:
+Used to design the booking-attachment DTO/schema, hotel confirmation validation, PDF response handling, and a separate feature branch.
+================================================
+================================================
+Date: 2026-11-18
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-21
+
+Prompt:
+Create independent unit tests for itinerary ownership, creation, deletion, public lookup, cloning, day limits and day reordering.
+
+How the output was used:
+Used to add three Jest service suites covering itinerary, public itinerary and day behavior. The tests were run and passed before committing.
+================================================
+================================================
+Date: 2026-11-19
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-26
+
+Prompt:
+After David's flight search module was merged into develop, add the owned-itinerary flight search endpoint and reuse the shared FlightsService.search method.
+
+How the output was used:
+Used to add ITN-26 ownership verification, FlightsModule integration, and the itinerary flight-search controller route. The implementation was built and tested.
+================================================
+================================================
+Date: 2026-11-05
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Milestone 1 planning
+
+Prompt:
+How should Milestone 1 be divided between 8 team members?
+
+How the output was used:
+Used the plan to split the modules between
+the members and order the work by
+dependencies.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-04, ACC-19
+
+Prompt:
+What is AuthUser and why should it include providerId?
+
+How the output was used:
+Used the explanation to review Ali's PR and
+suggest adding providerId for moderators.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-01, ACC-04, ACC-06
+
+Prompt:
+How can login be implemented with a JWT in an httpOnly cookie?
+
+How the output was used:
+Used the explanation to implement register,
+login, logout and the JwtAuthGuard.
+================================================
+================================================
+Date: 2026-11-09
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-05
+
+Prompt:
+How can failed-login lockout be handled?
+
+How the output was used:
+Used the explanation to lock the account
+after 5 failed login attempts.
+================================================
+================================================
+Date: 2026-11-10
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Environment setup
+
+Prompt:
+Why do I need MONGODB_URI and JWT_SECRET?
+
+How the output was used:
+Used the explanation to set up the backend
+.env file.
+================================================
+================================================
+Date: 2026-11-13
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-08, ACC-09, ACC-11, ACC-12
+
+Prompt:
+How can profile update, change password and account deactivation be implemented?
+
+How the output was used:
+Used the output to implement the /users/me
+and change-password endpoints.
+================================================
+================================================
+Date: 2026-11-13
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: ACC-07a
+
+Prompt:
+How can the first admin be created if admins cannot register?
+
+How the output was used:
+Used the explanation to write the seed:admin
+script and the admin reset-password endpoint.
+================================================
+================================================
+Date: 2026-11-14
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: Environment setup
+
+Prompt:
+What does the MongoServerError "bad auth" mean?
+
+How the output was used:
+Used the explanation to fix the database
+password in the .env file.
+================================================
+================================================
+Date: 2026-11-19
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: HTL-23
+
+Prompt:
+How can a review be allowed only after a completed hotel stay?
+
+How the output was used:
+Used the explanation to check the booking
+owner, status and check-out date before
+saving a review.
+================================================
+================================================
+Date: 2026-11-19
+Student: Kirolous Bassem Ekladios
+Tool: Claude
+Related Requirement: HTL-24
+
+Prompt:
+How can the average rating of a hotel be calculated?
+
+How the output was used:
+Used the explanation to return the average
+rating with the hotel reviews list.
+================================================
