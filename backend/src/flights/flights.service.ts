@@ -5,7 +5,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Airline, AirlineDocument } from './schemas/airline.schema';
-import { Flight, FlightDocument } from './schemas/flight.schema';
+import { CabinInventory, Flight, FlightDocument } from './schemas/flight.schema';
 import { Airport, AirportDocument } from './schemas/reference-data.schema';
 import { AuthUser } from '../common/auth-user.interface';
 import { CreateAirlineDto, UpdateAirlineDto } from './dto/airline.dto';
@@ -145,7 +145,7 @@ export class FlightsService {
         ...(cabin ? { 'cabins.cabin': cabin.toUpperCase() } : {}),
       }).sort({ [sort]: direction }).lean();
       returnFlights = ret.map(f => ({ ...f, cabins: f.cabins.filter(c => c.availableSeats >= passengers && (!cabin || c.cabin === cabin.toUpperCase()) && (minPrice === undefined || c.price >= Number(minPrice)) && (maxPrice === undefined || c.price <= Number(maxPrice))) })).filter(f => f.cabins.length);
-      if (sort === 'price') returnFlights = returnFlights.sort((a, b) => direction * (Math.min(...a.cabins.map(c => c.price)) - Math.min(...b.cabins.map(c => c.price))));
+      if (sort === 'price') returnFlights = returnFlights.sort((a, b) => direction * (Math.min(...a.cabins.map((c: CabinInventory) => c.price)) - Math.min(...b.cabins.map((c: CabinInventory) => c.price))));
     }
     return { items, returnFlights, total, page: pageNo, limit: pageSize, pages: Math.ceil(total / pageSize), tripType };
   }
