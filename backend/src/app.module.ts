@@ -12,6 +12,7 @@ import { ReportsModule } from './reports/reports.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { BlogModule } from './blog/blog.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 
@@ -33,6 +34,7 @@ import { PaymentsModule } from './payments/payments.module';
     UploadsModule,
     BlogModule,
     ItinerariesModule,
+    ReviewsModule,
     NotificationsModule,
     PaymentsModule,
   ],

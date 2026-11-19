@@ -33,6 +33,6 @@ import { HotelBookingsController } from './hotel-bookings.controller';
   ],
   controllers: [HotelsController, HotelBookingsController],
   providers: [HotelsService],
-  exports: [HotelsService],
+  exports: [HotelsService, MongooseModule],
 })
 export class HotelsModule {}
