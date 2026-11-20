@@ -227,3 +227,93 @@ Related Requirement: HTL-16, HTL-18, HTL-20, HTL-21
 
 Prompt:
 Review the hotel booking implementation for customer ownership and concurrency safety. Check multi-room booking transactions, room-night availability updates, temporary holds, booking confirmation, cancellation, and automatic expiration. Identify possible race conditions and recommend safe changes without interfering with the separate payment integration.
+
+================================================
+Date: 2026-11-14
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: PAY-01, PAY-02, PAY-03, GEN-01
+Prompt:
+Read the project description and the task division and explain what the Hamza 2 part (payments, refunds, policy acceptance, notifications) has to build.
+How the output was used:
+Used the summary to plan the schemas, the endpoints and the order of work, and to find which services depend on teammates.
+================================================
+
+================================================
+Date: 2026-11-14
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: GEN-01
+Prompt:
+Help me write the Notification schema, service, controller and module following the existing auth and common code.
+How the output was used:
+Used the code as a starting point, checked it against the pagination DTO and the guards, and kept the same style as the team.
+================================================
+
+================================================
+Date: 2026-11-14
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: PAY-01, PAY-02, PAY-03
+Prompt:
+Create the Payment, Refund and PolicyAcceptance schemas using the rules in the requirements Excel (only store Stripe ID, amount, currency and status; refund statuses Pending, Refunded, Failed).
+How the output was used:
+Used the schemas and adjusted the fields to match the Excel rules.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: PAY-01
+Prompt:
+How should the Stripe PaymentIntent and the webhook work so a booking is confirmed only after a verified payment?
+How the output was used:
+Used the explanation to write StripeService, PaymentsService and the webhook (signature check, rawBody in main.ts).
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: PAY-02
+Prompt:
+Show the provider policies for a booking and block payment until the user accepts them, storing the acceptance with a timestamp.
+How the output was used:
+Used the code for the policies service and controller and tested the build with tsc.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: PAY-03, FLT-09, HTL-10
+Prompt:
+How to calculate a refund from cancellation tiers (days before and refund percent) and create it through the Stripe Refunds API?
+How the output was used:
+Used the explanation to write the tier calculation and RefundsService.issueForBooking.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: PAY-01
+Prompt:
+Add a testCard option so a payment can be completed from Swagger, and a job that cancels the PaymentIntent when the booking hold expires.
+How the output was used:
+Used the code for the test card (test keys only) and the expiry job, and connected flight bookings through the booking adapter.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Hamza Abdelmeguid
+Tool: Claude
+Related Requirement: PAY-01
+Prompt:
+Review the webhook for duplicate Stripe events and fix any problem.
+How the output was used:
+Used the review to make the success handler idempotent with one atomic update.
+================================================
+
+
