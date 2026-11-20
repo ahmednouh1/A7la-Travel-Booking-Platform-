@@ -17,12 +17,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
+    // a malformed id (e.g. /hotel-bookings/abc) makes Mongoose throw a CastError: that is a client mistake, not a server crash
+    const isCastError = (exception as { name?: string })?.name === 'CastError';
+
     const status =
       exception instanceof HttpException
         ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : isCastError
+          ? HttpStatus.BAD_REQUEST
+          : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    let message: string | string[] = 'Internal server error';
+    let message: string | string[] = isCastError
+      ? `Invalid id: ${String((exception as { value?: unknown }).value)}`
+      : 'Internal server error';
     if (exception instanceof HttpException) {
       const res = exception.getResponse();
       message =

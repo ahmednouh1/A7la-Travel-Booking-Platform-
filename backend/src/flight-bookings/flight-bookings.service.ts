@@ -16,6 +16,9 @@ import { Airline, AirlineDocument } from '../flights/schemas/airline.schema';
 import { Flight, FlightDocument } from '../flights/schemas/flight.schema';
 import { RefundsService } from '../payments/refunds.service';
 import { BookingType } from '../payments/booking-type.enum';
+
+// userId may be stored as an ObjectId or as a string (schema type resolves to Mixed), so match both forms
+const sameUser = (userId: string) => ({ $in: [userId, new Types.ObjectId(userId)] as any[] });
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import {
@@ -135,7 +138,7 @@ export class FlightBookingsService {
     const booking = await this.bookings.findOneAndUpdate(
       {
         _id: dto.holdId,
-        userId: user.userId,
+        userId: sameUser(user.userId),
         status: FlightBookingStatus.HELD,
         holdExpiresAt: { $gt: new Date() },
         passengerCount: dto.passengers.length,
@@ -157,7 +160,7 @@ export class FlightBookingsService {
       { new: true, runValidators: true },
     );
     if (!booking) {
-      const hold = await this.bookings.findOne({ _id: dto.holdId, userId: user.userId });
+      const hold = await this.bookings.findOne({ _id: dto.holdId, userId: sameUser(user.userId) });
       if (!hold) throw new NotFoundException('Flight hold not found');
       if (hold.passengerCount !== dto.passengers.length) {
         throw new BadRequestException('Passenger details count must match the held seat count');
@@ -171,12 +174,12 @@ export class FlightBookingsService {
   }
 
   async getMyBookings(userId: string) {
-    return this.bookings.find({ userId }).sort({ createdAt: -1 }).populate('flightId').lean();
+    return this.bookings.find({ userId: sameUser(userId) }).sort({ createdAt: -1 }).populate('flightId').lean();
   }
 
   async getBooking(id: string, userId: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
-    const booking = await this.bookings.findOne({ _id: id, userId }).populate('flightId').lean();
+    const booking = await this.bookings.findOne({ _id: id, userId: sameUser(userId) }).populate('flightId').lean();
     if (!booking) throw new NotFoundException('Flight booking not found');
     return booking;
   }
@@ -185,7 +188,7 @@ export class FlightBookingsService {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
     const booking = await this.bookings.findOne({
       _id: id,
-      userId,
+      userId: sameUser(userId),
       status: FlightBookingStatus.CONFIRMED,
     }).populate('flightId').lean();
     if (!booking) {
@@ -238,7 +241,7 @@ export class FlightBookingsService {
 
   async cancelBooking(id: string, userId: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
-    const booking = await this.bookings.findOne({ _id: id, userId });
+    const booking = await this.bookings.findOne({ _id: id, userId: sameUser(userId) });
     if (!booking) throw new NotFoundException('Flight booking not found');
     return this.cancelAndRefund(id);
   }

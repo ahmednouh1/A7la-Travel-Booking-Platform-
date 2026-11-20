@@ -218,7 +218,8 @@ export class HotelsController {
     if (
       user.role === Role.HOTEL_MOD &&
       user.providerId &&
-      hotel.ownerId.toString() === user.providerId
+      // a hotel moderator is assigned to the hotel itself (providerId = hotel id), not to its creator
+      String((hotel as any)._id ?? (hotel as any).id) === user.providerId
     ) {
       return;
     }
