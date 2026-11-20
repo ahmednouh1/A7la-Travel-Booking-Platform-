@@ -178,6 +178,18 @@ owner, status and check-out date before
 saving a review.
 ================================================
 ================================================
+Date: 2026-11-20
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-25
+
+Prompt:
+Implement the owned-itinerary hotel search endpoint using Hamza's existing HotelsModule and HotelsService.search API without modifying local environment files.
+
+How the output was used:
+Used to add HotelsModule integration, ownership verification, the itinerary hotel-search controller route, and a unit test. The implementation was built and tested.
+================================================
+================================================
 Date: 2026-11-19
 Student: Kirolous Bassem Ekladios
 Tool: Claude

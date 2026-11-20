@@ -9,6 +9,8 @@ import { ownedBy, paginate } from '../itineraries.helpers';
 import { Itinerary } from '../schemas/itinerary.schema';
 import { TransportCost } from '../schemas/transport-cost.schema';
 import { FlightsService } from '../../flights/flights.service';
+import { HotelsService } from '../../hotels/hotels.service';
+import { SearchHotelsDto } from '../../hotels/dto/search-hotels.dto';
 
 /** Create, list, read, update and delete MY itineraries (ITN-01, ITN-03, ITN-20). */
 @Injectable()
@@ -17,6 +19,7 @@ export class ItinerariesService {
     @InjectModel(Itinerary.name) private readonly model: Model<Itinerary>,
     @InjectModel(TransportCost.name) private readonly transports: Model<TransportCost>,
     private readonly flights: FlightsService,
+    private readonly hotels: HotelsService,
   ) {}
 
   create(dto: CreateItineraryDto, user: AuthUser) {
@@ -46,6 +49,11 @@ export class ItinerariesService {
   async searchFlights(id: string, query: Record<string, string | undefined>, user: AuthUser) {
     await this.findOwned(id, user);
     return this.flights.search(query);
+  }
+
+  async searchHotels(id: string, query: SearchHotelsDto, user: AuthUser) {
+    await this.findOwned(id, user);
+    return this.hotels.search(query);
   }
 
   async remove(id: string, user: AuthUser) {
