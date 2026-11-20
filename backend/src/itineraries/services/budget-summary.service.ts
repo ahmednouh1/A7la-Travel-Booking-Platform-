@@ -38,7 +38,7 @@ export class BudgetSummaryService {
           amount: { $sum: '$days.budgets.amount' } } },
     ]);
     const transportCosts = await this.transports.find(
-      { itineraryId: oid(id) },
+      { $or: [{ itineraryId: oid(id) }, { itineraryId: id }] },
       { currency: 1, amount: 1 },
     ).lean();
     const transportTotals = new Map<string, number>();
