@@ -11,7 +11,14 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
   app.useGlobalFilters(new AllExceptionsFilter());
   app.setGlobalPrefix('api');
-  app.use(helmet());
+  // Keep helmet's protections, but don't force https on localhost (Safari then can't load Swagger UI)
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: { upgradeInsecureRequests: null },
+      },
+    }),
+  );
   app.use(cookieParser());
 
   app.useGlobalPipes(new ValidationPipe({
