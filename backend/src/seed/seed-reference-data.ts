@@ -69,7 +69,7 @@ async function main() {
     ...(value(r, 'countrycode', 'country_code') ? { countryCode: value(r, 'countrycode', 'country_code') } : {}),
   }), 'id');
   await upsert('airports', airports, r => ({
-    id: required(r, 'airport id', 'id', 'airportid', 'airport_id'),
+    id: required(r, 'airport id', 'id', 'airportid', 'airport_id', 'iatacode', 'iata'), // official CSV has no id column: use the IATA code
     iataCode: required(r, 'IATA code', 'iata', 'iata_code', 'iatacode', 'code').toUpperCase(),
     name: required(r, 'airport name', 'name', 'airport', 'airportname'),
     cityId: required(r, 'city id', 'cityid', 'city_id', 'city'),
