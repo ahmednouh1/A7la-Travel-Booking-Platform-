@@ -37,10 +37,15 @@ export class BudgetSummaryService {
           _id: { dayId: '$days._id', category: '$days.budgets.category', currency: '$days.budgets.currency' },
           amount: { $sum: '$days.budgets.amount' } } },
     ]);
-    const transportRows = await this.transports.aggregate<TransportRow>([
-      { $match: { itineraryId: oid(id) } },
-      { $group: { _id: '$currency', amount: { $sum: '$amount' } } },
-    ]);
+    const transportCosts = await this.transports.find(
+      { itineraryId: oid(id) },
+      { currency: 1, amount: 1 },
+    ).lean();
+    const transportTotals = new Map<string, number>();
+    for (const transport of transportCosts) {
+      sumInto(transportTotals, transport.currency, transport.amount);
+    }
+    const transportRows: TransportRow[] = [...transportTotals].map(([_id, amount]) => ({ _id, amount }));
 
     // 2) Ask for exchange rates ONLY if some amount is in another currency
     const used = [...rows.map((r) => r._id.currency), ...transportRows.map((r) => r._id)];
