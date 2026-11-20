@@ -363,3 +363,26 @@ Tool: ChatGPT
 Related Requirement: Cross-cutting validation for admin endpoints
 Prompt:
 Help review and validate the completed admin endpoint implementation against the project requirements. Guide the testing and integration process, including TypeScript checks, the complete Jest test suite, production build, application startup, Swagger documentation, Git branch synchronization, and pull-request integration. Give exact terminal commands and verify each step before proceeding.
+Student: Hamza Abdelmeguid
+Related Requirement: PAY-01, PAY-02, PAY-03, GEN-01
+Read the project description and the task division and explain what the Hamza 2 part (payments, refunds, policy acceptance, notifications) has to build.
+Used the summary to plan the schemas, the endpoints and the order of work, and to find which services depend on teammates.
+Related Requirement: GEN-01
+Help me write the Notification schema, service, controller and module following the existing auth and common code.
+Used the code as a starting point, checked it against the pagination DTO and the guards, and kept the same style as the team.
+Related Requirement: PAY-01, PAY-02, PAY-03
+Create the Payment, Refund and PolicyAcceptance schemas using the rules in the requirements Excel (only store Stripe ID, amount, currency and status; refund statuses Pending, Refunded, Failed).
+Used the schemas and adjusted the fields to match the Excel rules.
+Related Requirement: PAY-01
+How should the Stripe PaymentIntent and the webhook work so a booking is confirmed only after a verified payment?
+Used the explanation to write StripeService, PaymentsService and the webhook (signature check, rawBody in main.ts).
+Related Requirement: PAY-02
+Show the provider policies for a booking and block payment until the user accepts them, storing the acceptance with a timestamp.
+Used the code for the policies service and controller and tested the build with tsc.
+Related Requirement: PAY-03, FLT-09, HTL-10
+How to calculate a refund from cancellation tiers (days before and refund percent) and create it through the Stripe Refunds API?
+Used the explanation to write the tier calculation and RefundsService.issueForBooking.
+Add a testCard option so a payment can be completed from Swagger, and a job that cancels the PaymentIntent when the booking hold expires.
+Used the code for the test card (test keys only) and the expiry job, and connected flight bookings through the booking adapter.
+Review the webhook for duplicate Stripe events and fix any problem.
+Used the review to make the success handler idempotent with one atomic update.
