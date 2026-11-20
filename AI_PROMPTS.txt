@@ -300,4 +300,66 @@ Help create an automated smoke test for my endpoints against the running backend
 How the output was used:
 Used to verify the module after merging with develop. The test revealed that GET /api/tags/:tag/posts returned 404; the bug was fixed in a separate PR and the final run on develop passed 69/69. Test data was removed from the shared database.
 ================================================
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: ACC-14, ACC-15, ACC-16
+Prompt:
+Review the existing authentication, authorization, User schema, UserStatus enum, and admin account implementation. Identify incorrect imports, module dependencies, guard registration, unsafe account updates, missing validation, and audit-logging issues. Compare the proposed code with the actual files rather than assuming paths or types.
 
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: Provider deactivation/reactivation
+Prompt:
+Inspect the existing airline and hotel provider schemas, flight and hotel services, and booking logic. Help implement administrator endpoints to deactivate and reactivate providers. Ensure inactive providers are handled correctly by relevant search and booking flows. Reuse existing services and schemas, and avoid unnecessary changes to teammates' modules.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: ACC-13
+Prompt:
+Inspect the existing user schema, role definitions, authentication guards, and moderator-related functionality. Help implement a protected administrator endpoint for creating moderators, following the project's existing DTO, validation, authorization, and service conventions.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: GEN-07
+Prompt:
+Inspect the existing AuditLogs module, schema, and service. Help implement a protected, paginated GET /api/admin/audit-logs endpoint. Reuse the existing audit logging infrastructure and follow the project's pagination, sorting, authorization, and Swagger conventions.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: ACC-17
+Prompt:
+Inspect the existing flight-booking and hotel-booking schemas and modules. Help implement GET /api/admin/bookings to return both types of bookings in one globally sorted and paginated response. Reuse existing Mongoose model registrations, avoid duplicate schema registration, and add focused service and controller tests.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: GEN-09, GEN-10
+Prompt:
+Inspect the existing Report schema, ReportsModule, BlogModerationService, AuditLogsService, and related content services. Help implement:
+
+GET /api/admin/reports
+
+PATCH /api/admin/reports/:id
+
+DELETE /api/admin/content/:type/:id
+
+Administrators should be able to list reports, dismiss reports, take moderation action by hiding supported content, and delete supported content. Reuse existing services, record successful actions in audit logs, validate IDs and content types, and avoid modifying teammates' modules unnecessarily.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: Cross-cutting validation for admin endpoints
+Prompt:
+Help review and validate the completed admin endpoint implementation against the project requirements. Guide the testing and integration process, including TypeScript checks, the complete Jest test suite, production build, application startup, Swagger documentation, Git branch synchronization, and pull-request integration. Give exact terminal commands and verify each step before proceeding.
