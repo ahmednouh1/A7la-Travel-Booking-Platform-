@@ -6,6 +6,8 @@ import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { Role } from '../common/role.enum';
 import { User, UserStatus } from '../users/schemas/user.schema';
 import { AdminService } from './admin.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
 
 const ADMIN_ID = '507f1f77bcf86cd799439011';
 const TARGET_ID = '507f1f77bcf86cd799439012';
@@ -49,6 +51,8 @@ describe('AdminService.reactivateAccount (ACC-16)', () => {
       providers: [
         AdminService,
         { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
         { provide: AuditLogsService, useValue: audit },
       ],
     }).compile();

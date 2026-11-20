@@ -15,6 +15,11 @@ import {
   AdminAccountDto,
   PaginatedAdminAccountsDto,
 } from './dto/admin-account-response.dto';
+import * as bcrypt from 'bcryptjs';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+import { AdminModeratorResponseDto } from './dto/admin-moderator-response.dto';
+import { CreateModeratorDto } from './dto/create-moderator.dto';
 
 interface LeanAccount {
   _id: Types.ObjectId;
@@ -42,12 +47,21 @@ const SORTABLE_FIELDS: readonly string[] = [
   'status',
 ];
 
+const BCRYPT_ROUNDS = 10;
+
+const isDuplicateKeyError = (err: unknown): boolean =>
+  typeof err === 'object' &&
+  err !== null &&
+  (err as { code?: number }).code === 11000;
+
 @Injectable()
 export class AdminService {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
+    @InjectModel(Airline.name) private readonly airlineModel: Model<Airline>,
+    @InjectModel(Hotel.name) private readonly hotelModel: Model<Hotel>,
     private readonly auditLogs: AuditLogsService,
-  ) {}
+) {}
 
   // ---- ACC-14 ----
 
@@ -140,6 +154,84 @@ export class AdminService {
       'ACCOUNT_REACTIVATED',
       'Account reactivated',
     );
+  }
+
+
+  // ---- ACC-13 ----
+
+  async createModerator(
+    actorId: string,
+    dto: CreateModeratorDto,
+  ): Promise<AdminModeratorResponseDto> {
+    // Defense in depth: never rely only on DTO validation.
+    if (dto.role !== Role.AIRLINE_MOD && dto.role !== Role.HOTEL_MOD) {
+      throw new BadRequestException('Role must be AIRLINE_MOD or HOTEL_MOD');
+    }
+
+    const providerId = new Types.ObjectId(dto.assignedProviderId);
+
+    // Verify the provider in the collection matching the moderator role.
+    if (dto.role === Role.AIRLINE_MOD) {
+      if (!(await this.airlineModel.exists({ _id: providerId }))) {
+        throw new NotFoundException('Airline not found');
+      }
+    } else {
+      if (!(await this.hotelModel.exists({ _id: providerId }))) {
+        throw new NotFoundException('Hotel not found');
+      }
+    }
+
+    const email = dto.email.trim().toLowerCase();
+
+    if (await this.userModel.exists({ email })) {
+      throw new ConflictException('Email already in use');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+
+    let created;
+
+    try {
+      created = await this.userModel.create({
+        email,
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        role: dto.role,
+        status: UserStatus.ACTIVE,
+        assignedProviderId: providerId,
+      });
+    } catch (err: unknown) {
+      if (isDuplicateKeyError(err)) {
+        throw new ConflictException('Email already in use');
+      }
+      throw err;
+    }
+
+    const id = String(created._id);
+
+    // Best-effort audit logging.
+    await this.auditLogs.log(
+      actorId,
+      'MODERATOR_CREATED',
+      'User',
+      id,
+      {
+        role: dto.role,
+        assignedProviderId: dto.assignedProviderId,
+      },
+    );
+
+    // Explicit response mapping prevents passwordHash from leaking.
+    return {
+      id,
+      email: created.email,
+      firstName: created.firstName,
+      lastName: created.lastName,
+      role: created.role,
+      status: created.status,
+      assignedProviderId: String(created.assignedProviderId),
+    };
   }
 
   // ---- helpers ----
