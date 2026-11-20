@@ -81,7 +81,8 @@ export class ReviewsService {
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
-    const filter = { hotelId: new Types.ObjectId(hotelId), hidden: false };
+    // hotelId may be stored as an ObjectId or as a string, so match both forms
+    const filter = { hotelId: { $in: [new Types.ObjectId(hotelId), hotelId] as any[] }, hidden: false };
     const sort: Record<string, 1 | -1> =
       query.sort === 'rating' ? { rating: -1, createdAt: -1 }
       : query.sort === 'oldest' ? { createdAt: 1 }

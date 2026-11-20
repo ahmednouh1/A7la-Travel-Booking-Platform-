@@ -111,9 +111,10 @@ export class FlightsService {
     const start = new Date(departureDate), end = new Date(departureDate);
     if (Number.isNaN(start.getTime())) throw new BadRequestException('Invalid departureDate');
     end.setUTCDate(end.getUTCDate() + 1);
+    // airlineId may be stored as an ObjectId or as a string (schema type resolves to Mixed), so match both forms
     const activeAirlineIds = (
     await this.airlines.find({ isActive: true }).select('_id').lean()
-    ).map((airline) => airline._id);
+    ).flatMap((airline) => [airline._id, String(airline._id)]);
     const filter: Record<string, unknown> = {
       departureAirportCode: from.toUpperCase(), arrivalAirportCode: to.toUpperCase(),
       departureAt: { $gte: start, $lt: end }, status: { $ne: 'CANCELLED' }, 
