@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { AuthUser } from '../../common/auth-user.interface';
 import type { PaginationQueryDto } from '../../common/pagination-query.dto';
-import { CreateItineraryDto, UpdateItineraryDto } from '../dto/itinerary.dto';
+import { CreateItineraryDto, SearchFlightsDto, UpdateItineraryDto } from '../dto/itinerary.dto';
 import { LIST_FIELDS } from '../itineraries.constants';
 import { ownedBy, paginate } from '../itineraries.helpers';
 import { Itinerary } from '../schemas/itinerary.schema';
@@ -46,9 +46,9 @@ export class ItinerariesService {
     return itinerary.set(dto).save(); // save() also re-derives the dates if startDate changed
   }
 
-  async searchFlights(id: string, query: Record<string, string | undefined>, user: AuthUser) {
+  async searchFlights(id: string, query: SearchFlightsDto, user: AuthUser) {
     await this.findOwned(id, user);
-    return this.flights.search(query);
+    return this.flights.search({ ...query });
   }
 
   async searchHotels(id: string, query: SearchHotelsDto, user: AuthUser) {

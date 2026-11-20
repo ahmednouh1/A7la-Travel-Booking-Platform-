@@ -5,7 +5,7 @@ import type { Response } from 'express';
 import { CurrentUser } from '../common/current-user.decorator';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
 import { Auth } from './auth.decorator';
-import { AttachBookingDto, BudgetSummaryQueryDto, CreateItineraryDto, SearchPublicDto, UpdateItineraryDto } from './dto/itinerary.dto';
+import { AttachBookingDto, BudgetSummaryQueryDto, CreateItineraryDto, SearchFlightsDto, SearchPublicDto, UpdateItineraryDto } from './dto/itinerary.dto';
 import { IdParams } from './dto/params.dto';
 import { BudgetSummaryService } from './services/budget-summary.service';
 import { ItinerariesService } from './services/itineraries.service';
@@ -69,7 +69,7 @@ export class ItinerariesController {
 
   @Get(':id/flights')
   @ApiOperation({ summary: 'Search flights from itinerary context (ITN-26)' })
-  searchFlights(@Param() params: IdParams, @Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
+  searchFlights(@Param() params: IdParams, @Query() query: SearchFlightsDto, @CurrentUser() user: AuthUser) {
     return this.itineraries.searchFlights(params.id, query, user);
   }
 
