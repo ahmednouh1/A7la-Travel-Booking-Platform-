@@ -60,7 +60,7 @@ Used to add ITN-26 ownership verification, FlightsModule integration, and the it
 ================================================
 ================================================
 Date: 2026-11-05
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: Milestone 1 planning
 
@@ -74,7 +74,7 @@ dependencies.
 ================================================
 ================================================
 Date: 2026-11-09
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: ACC-04, ACC-19
 
@@ -87,7 +87,7 @@ suggest adding providerId for moderators.
 ================================================
 ================================================
 Date: 2026-11-09
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: ACC-01, ACC-04, ACC-06
 
@@ -100,7 +100,7 @@ login, logout and the JwtAuthGuard.
 ================================================
 ================================================
 Date: 2026-11-09
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: ACC-05
 
@@ -113,7 +113,7 @@ after 5 failed login attempts.
 ================================================
 ================================================
 Date: 2026-11-10
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: Environment setup
 
@@ -126,7 +126,7 @@ Used the explanation to set up the backend
 ================================================
 ================================================
 Date: 2026-11-13
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: ACC-08, ACC-09, ACC-11, ACC-12
 
@@ -139,7 +139,7 @@ and change-password endpoints.
 ================================================
 ================================================
 Date: 2026-11-13
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: ACC-07a
 
@@ -152,7 +152,7 @@ script and the admin reset-password endpoint.
 ================================================
 ================================================
 Date: 2026-11-14
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: Environment setup
 
@@ -165,7 +165,7 @@ password in the .env file.
 ================================================
 ================================================
 Date: 2026-11-19
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: HTL-23
 
@@ -191,7 +191,7 @@ Used to add HotelsModule integration, ownership verification, the itinerary hote
 ================================================
 ================================================
 Date: 2026-11-19
-Student: Kirolous Bassem Ekladios
+Student: Kirolous Bassem Ekladious
 Tool: Claude
 Related Requirement: HTL-24
 
