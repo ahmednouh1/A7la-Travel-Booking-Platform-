@@ -6,7 +6,7 @@ import { CurrentUser } from '../common/current-user.decorator';
 import { Auth } from './auth.decorator';
 import { DayItemsService } from './services/day-items.service';
 import { CreateActivityDto, CreateBudgetDto, CreateTransportCostDto, UpdateActivityDto, UpdateBudgetDto, UpdateTransportCostDto } from './dto/items.dto';
-import { DayParams, IdParams } from './dto/params.dto';
+import { IdParams } from './dto/params.dto';
 import { TransportCostsService } from './services/transport-costs.service';
 import { ParseMongoIdPipe } from '../common/parse-mongo-id.pipe';
 import { MAX_IMAGE_BYTES } from '../uploads/upload.constants';
@@ -19,7 +19,12 @@ export class ActivitiesController {
 
   @Post('itineraries/:id/days/:dayId/activities')
   @ApiOperation({ summary: 'Add an activity to a day (ITN-10)' })
-  add(@Param() p: DayParams, @Body() dto: CreateActivityDto, @CurrentUser() user: AuthUser) { return this.items.add('activities', p.id, p.dayId, dto, user); }
+  add(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Param('dayId', ParseMongoIdPipe) dayId: string,
+    @Body() dto: CreateActivityDto,
+    @CurrentUser() user: AuthUser,
+  ) { return this.items.add('activities', id, dayId, dto, user); }
 
   @Patch('activities/:id')
   @ApiOperation({ summary: 'Edit an activity (ITN-10)' })
@@ -70,7 +75,12 @@ export class BudgetsController {
 
   @Post('itineraries/:id/days/:dayId/budgets')
   @ApiOperation({ summary: 'Add a budget entry to a day (ITN-14)' })
-  add(@Param() p: DayParams, @Body() dto: CreateBudgetDto, @CurrentUser() user: AuthUser) { return this.items.add('budgets', p.id, p.dayId, dto, user); }
+  add(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Param('dayId', ParseMongoIdPipe) dayId: string,
+    @Body() dto: CreateBudgetDto,
+    @CurrentUser() user: AuthUser,
+  ) { return this.items.add('budgets', id, dayId, dto, user); }
 
   @Patch('budgets/:id')
   @ApiOperation({ summary: 'Edit a budget entry (ITN-14)' })
