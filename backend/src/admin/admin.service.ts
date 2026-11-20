@@ -113,6 +113,35 @@ export class AdminService {
     );
   }
 
+    // ---- ACC-16 ----
+
+  async reactivateAccount(
+    actorId: string,
+    rawId: string,
+  ): Promise<AccountStatusChangeResponseDto> {
+    const id = this.normalizeId(rawId);
+    const current = await this.findAccountOrThrow(id);
+
+    if (current.status === UserStatus.ACTIVE) {
+      throw new ConflictException('Account is already active');
+    }
+    // DEACTIVATED is not treated as a reversible suspension; only SUSPENDED is reactivated.
+    if (current.status === UserStatus.DEACTIVATED) {
+      throw new ConflictException(
+        'Deactivated accounts cannot be reactivated through this endpoint',
+      );
+    }
+
+    return this.transition(
+      actorId,
+      id,
+      current.status,
+      UserStatus.ACTIVE,
+      'ACCOUNT_REACTIVATED',
+      'Account reactivated',
+    );
+  }
+
   // ---- helpers ----
 
   private normalizeId(id: string): string {
