@@ -229,6 +229,7 @@ Prompt:
 Review the hotel booking implementation for customer ownership and concurrency safety. Check multi-room booking transactions, room-night availability updates, temporary holds, booking confirmation, cancellation, and automatic expiration. Identify possible race conditions and recommend safe changes without interfering with the separate payment integration.
 
 ================================================
+
 Date: 2026-11-14
 Student: Hamza Abdelmeguid
 Tool: Claude
@@ -314,6 +315,80 @@ Prompt:
 Review the webhook for duplicate Stripe events and fix any problem.
 How the output was used:
 Used the review to make the success handler idempotent with one atomic update.
+================================================
+
+
+=======
+Date: 2026-11-17
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: GEN-08
+
+Prompt:
+Help implement the shared image upload service for the team, following the task division and GEN-08: JPG/PNG only, maximum 5 MB, files stored on the server and served by URL, reusable by the Itineraries, Hotels and Flights modules, without modifying shared files such as main.ts.
+
+How the output was used:
+Used to implement UploadService (save/remove) with real file-content validation, random file names and a controller that serves the uploaded images. The code was reviewed, integrated and tested with unit tests before opening the PR.
+================================================
+================================================
+Date: 2026-11-17
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: GEN-09
+
+Prompt:
+Help implement content reporting so a user can report a post, comment, review or itinerary with a reason at most once per item, and validate that the reported item exists without coupling the Reports module to other members' modules.
+
+How the output was used:
+Used to implement the Report schema with a unique compound index (duplicate report returns 409), the report endpoint and the target existence check. The schema and type names were agreed with the team leader for GEN-10, and the module was tested with unit tests and Swagger.
+================================================
+================================================
+Date: 2026-11-17
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01, BLG-02, BLG-03, BLG-04, BLG-08
+
+Prompt:
+Help design and implement the Post, Comment and Like schemas and the post endpoints (create, view, list my posts, edit, delete), so drafts, hidden posts and posts of deactivated authors are visible only to the author or an admin.
+
+How the output was used:
+Used to implement the blog schemas, DTO validation, ownership checks, draft/published visibility and cascade deletion of comments, likes and images in one transaction. The implementation was reviewed against the requirements sheet and tested.
+================================================
+================================================
+Date: 2026-11-17
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-08, BLG-09, BLG-12
+
+Prompt:
+Help implement blog search by keyword in title, tags or author name, ordered by interaction score (likes + comments) with newest first as tie-breaker, plus the tag pages and the public author page.
+
+How the output was used:
+Used to implement search with a stored score field and a matching index, safe keyword escaping against regex injection, pagination, the tag endpoint and the author page. The implementation was built and tested.
+================================================
+================================================
+Date: 2026-11-17
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-05, BLG-06, BLG-07, BLG-10, GEN-10
+
+Prompt:
+Help implement comments, likes (once per user) and post images (maximum 5 per post) safely under concurrent requests, and expose hide/delete functions for the administrator's moderation endpoints.
+
+How the output was used:
+Used to implement comments and likes with atomic counters and a unique like index, post image upload/removal reusing the shared upload service, and BlogModerationService for GEN-10. Unit tests were added and run before committing.
+================================================
+================================================
+Date: 2026-11-20
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01 to BLG-12, GEN-08, GEN-09
+
+Prompt:
+Help create an automated smoke test for my endpoints against the running backend and shared database, and a safe script to remove the test data afterwards.
+
+How the output was used:
+Used to verify the module after merging with develop. The test revealed that GET /api/tags/:tag/posts returned 404; the bug was fixed in a separate PR and the final run on develop passed 69/69. Test data was removed from the shared database.
 ================================================
 
 
