@@ -7,6 +7,8 @@ import { Role } from '../common/role.enum';
 import { User, UserStatus } from '../users/schemas/user.schema';
 import { AdminService } from './admin.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
 
 const TARGET_ID = '507f1f77bcf86cd799439012';
 const mockAuditLogsService = {
@@ -53,6 +55,8 @@ describe('AdminService.listAccounts', () => {
       providers: [
         AdminService,
         { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
         { provide: AuditLogsService, useValue: mockAuditLogsService },
         ],
     }).compile();

@@ -17,6 +17,8 @@ import { User, UserStatus } from '../users/schemas/user.schema';
 import { AdminAccountsController } from './admin-accounts.controller';
 import { AdminService } from './admin.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
 
 const ADMIN_ID = '507f1f77bcf86cd799439011';
 const TARGET_ID = '507f1f77bcf86cd799439012';
@@ -79,6 +81,8 @@ describe('GET /api/admin/accounts (ACC-14)', () => {
         AdminService,
         RolesGuard,
         { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
         { provide: AuditLogsService, useValue: mockAuditLogsService },
         ],
     })
