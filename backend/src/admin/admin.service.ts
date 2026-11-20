@@ -1,10 +1,17 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, SortOrder, Types } from 'mongoose';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
 import { Role } from '../common/role.enum';
 import { User, UserStatus } from '../users/schemas/user.schema';
 import {
+  AccountStatusChangeResponseDto,
   AdminAccountDto,
   PaginatedAdminAccountsDto,
 } from './dto/admin-account-response.dto';
@@ -21,6 +28,7 @@ interface LeanAccount {
   updatedAt?: Date;
 }
 
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
 const EXCLUDE_PASSWORD = '-passwordHash';
 
 // IMPLEMENTATION CHOICE: sort syntax and whitelist are not specified in the prompt or the PDF.
@@ -36,7 +44,12 @@ const SORTABLE_FIELDS: readonly string[] = [
 
 @Injectable()
 export class AdminService {
-  constructor(@InjectModel(User.name) private readonly userModel: Model<User>) {}
+  constructor(
+    @InjectModel(User.name) private readonly userModel: Model<User>,
+    private readonly auditLogs: AuditLogsService,
+  ) {}
+
+  // ---- ACC-14 ----
 
   async listAccounts(query: PaginationQueryDto): Promise<PaginatedAdminAccountsDto> {
     const page = query.page ?? 1;
@@ -65,7 +78,99 @@ export class AdminService {
     };
   }
 
+  // ---- ACC-15 ----
+
+  async suspendAccount(
+    actorId: string,
+    rawId: string,
+  ): Promise<AccountStatusChangeResponseDto> {
+    const id = this.normalizeId(rawId);
+
+    // IMPLEMENTATION CHOICE (optional): block self-suspension to avoid admin lockout.
+    if (id === actorId.toLowerCase()) {
+      throw new BadRequestException('Administrators cannot suspend their own account');
+    }
+
+    const current = await this.findAccountOrThrow(id);
+
+    // IMPLEMENTATION CHOICE (optional): reject a no-op transition.
+    if (current.status === UserStatus.SUSPENDED) {
+      throw new ConflictException('Account is already suspended');
+    }
+    // IMPLEMENTATION CHOICE (recommended): the DEACTIVATED business rule is still open, so
+    // DEACTIVATED accounts are not moved into the suspend/reactivate cycle.
+    if (current.status === UserStatus.DEACTIVATED) {
+      throw new ConflictException('Deactivated accounts cannot be suspended');
+    }
+
+    return this.transition(
+      actorId,
+      id,
+      current.status,
+      UserStatus.SUSPENDED,
+      'ACCOUNT_SUSPENDED', // IMPLEMENTATION CHOICE: confirm against the AuditLog schema
+      'Account suspended',
+    );
+  }
+
   // ---- helpers ----
+
+  private normalizeId(id: string): string {
+    if (!OBJECT_ID_REGEX.test(id)) {
+      throw new BadRequestException('Invalid account id');
+    }
+    return id.toLowerCase();
+  }
+
+  private async findAccountOrThrow(id: string): Promise<LeanAccount> {
+    const doc = await this.userModel
+      .findById(id)
+      .select(EXCLUDE_PASSWORD)
+      .lean()
+      .exec();
+    if (!doc) {
+      throw new NotFoundException('Account not found');
+    }
+    return doc as unknown as LeanAccount;
+  }
+
+  private async transition(
+    actorId: string,
+    id: string,
+    from: UserStatus,
+    to: UserStatus,
+    auditAction: string,
+    message: string,
+  ): Promise<AccountStatusChangeResponseDto> {
+    // Conditional update: matches only if the status is still what we read.
+    // Only `status` is written; role and password are never touched.
+    const updated = await this.userModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), status: from },
+        { $set: { status: to } },
+        { new: true },
+      )
+      .select(EXCLUDE_PASSWORD)
+      .lean()
+      .exec();
+
+    if (!updated) {
+      throw new ConflictException('Account status changed concurrently; please retry');
+    }
+
+    // Best-effort: AuditLogsService.log() swallows its own errors, so a failed audit
+    // write does not fail this request.
+    await this.auditLogs.log(actorId, auditAction, 'User', id, {
+      previousStatus: from,
+      newStatus: to,
+    });
+
+    return {
+      message,
+      previousStatus: from,
+      account: this.toDto(updated as unknown as LeanAccount),
+    };
+  }
 
   private parseSort(sort?: string): Record<string, SortOrder> {
     if (!sort) {
