@@ -14,6 +14,9 @@ import { BlogModule } from './blog/blog.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
 import { ItinerariesModule } from './itineraries/itineraries.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { PaymentsModule } from './payments/payments.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -35,6 +38,9 @@ import { ReviewsModule } from './reviews/reviews.module';
     FlightBookingsModule,
     ItinerariesModule,
     ReviewsModule,
+    NotificationsModule,
+    PaymentsModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],
