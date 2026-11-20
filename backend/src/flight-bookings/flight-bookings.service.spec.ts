@@ -11,18 +11,21 @@ describe('FlightBookingsService', () => {
     findOneAndUpdate: jest.Mock;
     findOne: jest.Mock;
   };
+  let refunds: { issueForBooking: jest.Mock };
 
   beforeEach(() => {
     bookings = {
       findOneAndUpdate: jest.fn(),
       findOne: jest.fn(),
     };
+    refunds = { issueForBooking: jest.fn() };
 
     service = new FlightBookingsService(
       bookings as any,
       {} as any,
       {} as any,
       {} as any,
+      refunds as any,
     );
   });
 
@@ -111,6 +114,59 @@ describe('FlightBookingsService', () => {
       _id: bookingId,
       userId,
       status: FlightBookingStatus.CONFIRMED,
+    });
+  });
+
+  it('issues the calculated refund after a confirmed booking is cancelled', async () => {
+    const cancelled = {
+      _id: bookingId,
+      status: FlightBookingStatus.CANCELLED,
+      refundAmount: 125,
+      toObject: () => ({ _id: bookingId, status: FlightBookingStatus.CANCELLED, refundAmount: 125 }),
+    };
+    bookings.findOne.mockResolvedValue({ _id: bookingId, userId });
+    jest.spyOn(service as any, 'cancelById').mockResolvedValue(cancelled);
+    const refund = { status: 'REFUNDED', amount: 125 };
+    refunds.issueForBooking.mockResolvedValue(refund);
+
+    const result = await service.cancelBooking(bookingId, userId);
+
+    expect(refunds.issueForBooking).toHaveBeenCalledWith('flight', bookingId, 125);
+    expect(result).toEqual({ ...cancelled.toObject(), refund });
+  });
+
+  it('does not issue a refund when cancellation policy gives zero refund', async () => {
+    const cancelled = {
+      _id: bookingId,
+      status: FlightBookingStatus.CANCELLED,
+      refundAmount: 0,
+      toObject: () => ({ _id: bookingId, status: FlightBookingStatus.CANCELLED, refundAmount: 0 }),
+    };
+    bookings.findOne.mockResolvedValue({ _id: bookingId, userId });
+    jest.spyOn(service as any, 'cancelById').mockResolvedValue(cancelled);
+
+    const result = await service.cancelBooking(bookingId, userId);
+
+    expect(refunds.issueForBooking).not.toHaveBeenCalled();
+    expect(result).toEqual({ ...cancelled.toObject(), refund: null });
+  });
+
+  it('keeps the cancellation successful and reports a failed refund attempt', async () => {
+    const cancelled = {
+      _id: bookingId,
+      status: FlightBookingStatus.CANCELLED,
+      refundAmount: 125,
+      toObject: () => ({ _id: bookingId, status: FlightBookingStatus.CANCELLED, refundAmount: 125 }),
+    };
+    bookings.findOne.mockResolvedValue({ _id: bookingId, userId });
+    jest.spyOn(service as any, 'cancelById').mockResolvedValue(cancelled);
+    refunds.issueForBooking.mockRejectedValue(new Error('Stripe unavailable'));
+
+    const result = await service.cancelBooking(bookingId, userId);
+
+    expect(result).toMatchObject({
+      status: FlightBookingStatus.CANCELLED,
+      refund: { status: 'FAILED', amount: 125 },
     });
   });
 });
