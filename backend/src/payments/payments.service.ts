@@ -200,13 +200,18 @@ export class PaymentsService {
 
   private async onSucceeded(intentId: string) {
     const payment = await this.paymentModel
-      .findOne({ stripePaymentIntentId: intentId })
+      .findOneAndUpdate(
+        {
+          stripePaymentIntentId: intentId,
+          status: { $ne: PaymentStatus.SUCCEEDED },
+        },
+        { status: PaymentStatus.SUCCEEDED },
+        { new: true },
+      )
       .exec();
-    if (!payment || payment.status === PaymentStatus.SUCCEEDED) {
+    if (!payment) {
       return;
     }
-    payment.status = PaymentStatus.SUCCEEDED;
-    await payment.save();
 
     const type = payment.bookingType as BookingType;
     const bookingId = payment.bookingId.toString();
