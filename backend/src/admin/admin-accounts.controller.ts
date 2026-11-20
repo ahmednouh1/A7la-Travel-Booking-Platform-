@@ -66,4 +66,27 @@ export class AdminAccountsController {
   suspend(@Param('id') id: string, @CurrentUser() admin: AuthUser) {
     return this.adminService.suspendAccount(admin.userId, id);
   }
+
+    @Patch(':id/reactivate')
+  @ApiOperation({
+    summary: 'Reactivate a suspended account (ACC-16)',
+    description:
+      'Sets the account status to ACTIVE. Only SUSPENDED accounts can be reactivated; ' +
+      'ACTIVE and DEACTIVATED accounts are rejected. The action is recorded in the audit log.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'MongoDB ObjectId of the account',
+    example: '507f1f77bcf86cd799439011',
+  })
+  @ApiOkResponse({ type: AccountStatusChangeResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid id' })
+  @ApiNotFoundResponse({ description: 'Account not found' })
+  @ApiConflictResponse({
+    description:
+      'Account is already active, is deactivated, or its status changed concurrently',
+  })
+  reactivate(@Param('id') id: string, @CurrentUser() admin: AuthUser) {
+    return this.adminService.reactivateAccount(admin.userId, id);
+  }
 }
