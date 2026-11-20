@@ -47,3 +47,14 @@ export class PaginatedAdminAccountsDto {
   @ApiProperty({ example: 5 })
   pages: number;
 }
+
+export class AccountStatusChangeResponseDto {
+  @ApiProperty({ example: 'Account suspended' })
+  message: string;
+
+  @ApiProperty({ enum: UserStatus })
+  previousStatus: UserStatus;
+
+  @ApiProperty({ type: AdminAccountDto })
+  account: AdminAccountDto;
+}

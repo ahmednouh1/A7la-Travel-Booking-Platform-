@@ -16,10 +16,14 @@ import { RolesGuard } from '../common/roles.guard';
 import { User, UserStatus } from '../users/schemas/user.schema';
 import { AdminAccountsController } from './admin-accounts.controller';
 import { AdminService } from './admin.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
 
 const ADMIN_ID = '507f1f77bcf86cd799439011';
 const TARGET_ID = '507f1f77bcf86cd799439012';
 const URL = '/api/admin/accounts';
+const mockAuditLogsService = {
+  log: jest.fn().mockResolvedValue(undefined),
+};
 
 type QueryMock = Record<string, jest.Mock>;
 
@@ -75,7 +79,8 @@ describe('GET /api/admin/accounts (ACC-14)', () => {
         AdminService,
         RolesGuard,
         { provide: getModelToken(User.name), useValue: userModel },
-      ],
+        { provide: AuditLogsService, useValue: mockAuditLogsService },
+        ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue(fakeJwtGuard)
