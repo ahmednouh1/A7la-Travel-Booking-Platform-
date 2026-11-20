@@ -202,3 +202,28 @@ How the output was used:
 Used the explanation to return the average
 rating with the hotel reviews list.
 ================================================
+Date: 2026-11-17
+Student: Hamza Mohamed Ahmed Gomaa
+Tool: ChatGPT
+Related Requirement: HTL-01 to HTL-22
+
+Prompt:
+Help me implement my assigned Hotels module for the Travel Planning and Booking Platform using NestJS, TypeScript, and MongoDB/Mongoose. Implement hotel management, room management, room availability, hotel policies, hotel search, available-room search, hotel reservations, and hotel booking functionality. Follow the project's task division and requirements, use the existing authentication system and shared project structure, and implement multi-room bookings using MongoDB transactions to prevent overlapping reservations and double booking.
+
+================================================
+Date: 2026-11-17
+Student: Hamza Mohamed Ahmed Gomaa
+Tool: ChatGPT
+Related Requirement: HTL-01, HTL-03, HTL-05, HTL-06, HTL-09, HTL-10, HTL-22
+
+Prompt:
+Review the Hotels module authorization implementation. Verify how the authenticated user's role and assigned providerId are retrieved through the JWT strategy, and enforce hotel ownership so hotel moderators can manage only their assigned hotel. Restrict hotel creation to administrators and preserve the existing hotel management endpoints.
+
+================================================
+Date: 2026-11-17
+Student: Hamza Mohamed Ahmed Gomaa
+Tool: ChatGPT
+Related Requirement: HTL-16, HTL-18, HTL-20, HTL-21
+
+Prompt:
+Review the hotel booking implementation for customer ownership and concurrency safety. Check multi-room booking transactions, room-night availability updates, temporary holds, booking confirmation, cancellation, and automatic expiration. Identify possible race conditions and recommend safe changes without interfering with the separate payment integration.
