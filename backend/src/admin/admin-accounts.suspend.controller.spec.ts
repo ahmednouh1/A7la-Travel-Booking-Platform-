@@ -17,6 +17,8 @@ import { RolesGuard } from '../common/roles.guard';
 import { User, UserStatus } from '../users/schemas/user.schema';
 import { AdminAccountsController } from './admin-accounts.controller';
 import { AdminService } from './admin.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
 
 const ADMIN_ID = '507f1f77bcf86cd799439011';
 const TARGET_ID = '507f1f77bcf86cd799439012';
@@ -80,6 +82,8 @@ describe('PATCH /api/admin/accounts/:id/suspend (ACC-15)', () => {
         AdminService,
         RolesGuard,
         { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
         { provide: AuditLogsService, useValue: audit },
       ],
     })
