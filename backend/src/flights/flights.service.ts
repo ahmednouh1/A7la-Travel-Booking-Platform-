@@ -111,9 +111,13 @@ export class FlightsService {
     const start = new Date(departureDate), end = new Date(departureDate);
     if (Number.isNaN(start.getTime())) throw new BadRequestException('Invalid departureDate');
     end.setUTCDate(end.getUTCDate() + 1);
+    const activeAirlineIds = (
+    await this.airlines.find({ isActive: true }).select('_id').lean()
+    ).map((airline) => airline._id);
     const filter: Record<string, unknown> = {
       departureAirportCode: from.toUpperCase(), arrivalAirportCode: to.toUpperCase(),
-      departureAt: { $gte: start, $lt: end }, status: { $ne: 'CANCELLED' },
+      departureAt: { $gte: start, $lt: end }, status: { $ne: 'CANCELLED' }, 
+      airlineId: { $in: activeAirlineIds },
     };
     if (minPrice !== undefined || maxPrice !== undefined) {
       const price: Record<string, number> = {};
@@ -143,6 +147,7 @@ export class FlightsService {
         departureAirportCode: to.toUpperCase(), arrivalAirportCode: from.toUpperCase(),
         departureAt: { $gte: retStart, $lt: retEnd }, status: { $ne: 'CANCELLED' },
         ...(cabin ? { 'cabins.cabin': cabin.toUpperCase() } : {}),
+        airlineId: { $in: activeAirlineIds },
       }).sort({ [sort]: direction }).lean();
       returnFlights = ret.map(f => ({ ...f, cabins: f.cabins.filter(c => c.availableSeats >= passengers && (!cabin || c.cabin === cabin.toUpperCase()) && (minPrice === undefined || c.price >= Number(minPrice)) && (maxPrice === undefined || c.price <= Number(maxPrice))) })).filter(f => f.cabins.length);
       if (sort === 'price') returnFlights = returnFlights.sort((a, b) => direction * (Math.min(...a.cabins.map((c: CabinInventory) => c.price)) - Math.min(...b.cabins.map((c: CabinInventory) => c.price))));

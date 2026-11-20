@@ -6,8 +6,14 @@ import { PaginationQueryDto } from '../common/pagination-query.dto';
 import { Role } from '../common/role.enum';
 import { User, UserStatus } from '../users/schemas/user.schema';
 import { AdminService } from './admin.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
 
 const TARGET_ID = '507f1f77bcf86cd799439012';
+const mockAuditLogsService = {
+  log: jest.fn().mockResolvedValue(undefined),
+};
 
 type QueryMock = Record<string, jest.Mock>;
 
@@ -46,7 +52,13 @@ describe('AdminService.listAccounts', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     const moduleRef = await Test.createTestingModule({
-      providers: [AdminService, { provide: getModelToken(User.name), useValue: userModel }],
+      providers: [
+        AdminService,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
+        { provide: AuditLogsService, useValue: mockAuditLogsService },
+        ],
     }).compile();
     service = moduleRef.get(AdminService);
   });

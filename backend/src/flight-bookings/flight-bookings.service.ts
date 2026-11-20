@@ -49,6 +49,27 @@ export class FlightBookingsService {
 
     try {
       await session.withTransaction(async () => {
+          const target = await this.flights 
+          .findById(dto.flightId)
+          .select('airlineId')
+          .session(session)
+          .lean();
+
+      if (!target) {
+        throw new ConflictException(
+          'Flight or cabin unavailable, or not enough seats',
+        );
+      }
+
+      const airline = await this.airlines
+        .findById(target.airlineId)
+        .select('isActive')
+        .session(session)
+        .lean();
+
+      if (!airline || !airline.isActive) {
+        throw new NotFoundException('Active airline not found');
+      }
         const flight = await this.flights.findOneAndUpdate(
           {
             _id: dto.flightId,
@@ -172,6 +193,20 @@ export class FlightBookingsService {
       flight: booking.flightId,
       issuedAt: booking.confirmedAt,
     };
+  }
+
+  /** Returns distinct users with confirmed bookings on the specified flights. */
+  async findConfirmedUserIdsForFlights(
+    flightIds: Types.ObjectId[],
+  ): Promise<string[]> {
+    if (flightIds.length === 0) return [];
+
+    const userIds = await this.bookings.distinct('userId', {
+      flightId: { $in: flightIds },
+      status: FlightBookingStatus.CONFIRMED,
+    });
+
+    return [...new Set(userIds.map((id) => String(id)))];
   }
 
   async confirm(bookingId: string) {
