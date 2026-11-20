@@ -12,6 +12,6 @@ import { FlightBookingsService } from './flight-bookings.service';
   ],
   controllers: [FlightBookingsController],
   providers: [FlightBookingsService],
-  exports: [FlightBookingsService],
+  exports: [FlightBookingsService, MongooseModule],
 })
 export class FlightBookingsModule {}
