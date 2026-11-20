@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 import {
@@ -41,7 +41,7 @@ import { StripeService } from './stripe.service';
       { name: Airline.name, schema: AirlineSchema },
     ]),
     HotelsModule,
-    FlightBookingsModule,
+    forwardRef(() => FlightBookingsModule),
     NotificationsModule,
   ],
   controllers: [PaymentsController, PoliciesController, RefundsController],

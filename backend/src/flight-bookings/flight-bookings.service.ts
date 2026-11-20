@@ -2,7 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -11,6 +14,8 @@ import { randomUUID } from 'crypto';
 import { AuthUser } from '../common/auth-user.interface';
 import { Airline, AirlineDocument } from '../flights/schemas/airline.schema';
 import { Flight, FlightDocument } from '../flights/schemas/flight.schema';
+import { RefundsService } from '../payments/refunds.service';
+import { BookingType } from '../payments/booking-type.enum';
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import {
@@ -21,6 +26,7 @@ import {
 
 @Injectable()
 export class FlightBookingsService {
+  private readonly logger = new Logger(FlightBookingsService.name);
   // The hold duration can be changed without changing code.
   private readonly holdDurationMinutes = Math.max(
     1,
@@ -36,6 +42,8 @@ export class FlightBookingsService {
     private readonly airlines: Model<AirlineDocument>,
     @InjectConnection()
     private readonly connection: Connection,
+    @Inject(forwardRef(() => RefundsService))
+    private readonly refunds: RefundsService,
   ) {}
 
   async createHold(dto: CreateFlightHoldDto, user: AuthUser) {
@@ -225,25 +233,54 @@ export class FlightBookingsService {
   }
 
   async cancel(bookingId: string) {
-    return this.cancelById(bookingId);
+    return this.cancelAndRefund(bookingId);
   }
 
   async cancelBooking(id: string, userId: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
     const booking = await this.bookings.findOne({ _id: id, userId });
     if (!booking) throw new NotFoundException('Flight booking not found');
-    return this.cancelById(id);
+    return this.cancelAndRefund(id);
+  }
+
+  private async cancelAndRefund(id: string) {
+    const cancelled = await this.cancelById(id);
+    if (cancelled.refundAmount > 0) {
+      try {
+        const refund = await this.refunds.issueForBooking(
+          BookingType.FLIGHT,
+          id,
+          cancelled.refundAmount,
+        );
+        return { ...cancelled.toObject(), refund };
+      } catch (error) {
+        // The cancellation is already committed. Do not report it as failed just
+        // because the external refund provider or payment lookup is unavailable.
+        this.logger.error(
+          `Flight booking ${id} was cancelled, but its refund could not be initiated: ${String(error)}`,
+        );
+        return {
+          ...cancelled.toObject(),
+          refund: {
+            status: 'FAILED',
+            amount: cancelled.refundAmount,
+            message: 'Booking cancelled, but the refund could not be initiated. Please contact support.',
+          },
+        };
+      }
+    }
+    return { ...cancelled.toObject(), refund: null };
   }
 
   private async cancelById(id: string) {
     const session = await this.connection.startSession();
-    let cancelled: FlightBookingDocument | null = null;
+    const cancellationResult: { booking: FlightBookingDocument | null } = { booking: null };
     try {
       await session.withTransaction(async () => {
         const booking = await this.bookings.findById(id).session(session);
         if (!booking) throw new NotFoundException('Flight booking not found');
         if ([FlightBookingStatus.CANCELLED, FlightBookingStatus.EXPIRED].includes(booking.status)) {
-          cancelled = booking;
+          cancellationResult.booking = booking;
           return;
         }
         const wasConfirmed = booking.status === FlightBookingStatus.CONFIRMED;
@@ -280,10 +317,14 @@ export class FlightBookingsService {
         booking.cancelledAt = new Date();
         if (!wasConfirmed) booking.refundAmount = 0;
         await booking.save({ session });
-        cancelled = booking;
+        cancellationResult.booking = booking;
       });
     } finally {
       await session.endSession();
+    }
+    const cancelled = cancellationResult.booking;
+    if (!cancelled) {
+      throw new NotFoundException('Flight booking could not be cancelled');
     }
     return cancelled;
   }
