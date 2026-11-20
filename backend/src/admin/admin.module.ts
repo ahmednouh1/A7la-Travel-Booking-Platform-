@@ -9,6 +9,10 @@ import { FlightsModule } from '../flights/flights.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { AdminModeratorsController } from './admin-moderators.controller';
 import { AdminAuditLogsController } from './admin-audit-logs.controller';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { AdminProvidersController } from './admin-providers.controller';
+import { AdminProvidersService } from './admin-providers.service';
 
 @Module({
   imports: [
@@ -17,12 +21,15 @@ import { AdminAuditLogsController } from './admin-audit-logs.controller';
     AuditLogsModule,
     FlightsModule,
     HotelsModule,
+    FlightBookingsModule,
+    NotificationsModule,
   ],
   controllers: [
     AdminAccountsController,
     AdminModeratorsController,
     AdminAuditLogsController,
+    AdminProvidersController,
   ],
-  providers: [AdminService, RolesGuard],
+  providers: [AdminService, AdminProvidersService, RolesGuard],
 })
 export class AdminModule {}
