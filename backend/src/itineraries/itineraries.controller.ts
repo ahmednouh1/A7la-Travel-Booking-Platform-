@@ -11,6 +11,7 @@ import { BudgetSummaryService } from './services/budget-summary.service';
 import { ItinerariesService } from './services/itineraries.service';
 import { PublicItinerariesService } from './services/public-itineraries.service';
 import { ItineraryBonusesService } from './services/itinerary-bonuses.service';
+import { SearchHotelsDto } from '../hotels/dto/search-hotels.dto';
 
 /** No login needed. Registered BEFORE the private controller so "public" is never read as an id. */
 @ApiTags('Itineraries (public)')
@@ -70,6 +71,12 @@ export class ItinerariesController {
   @ApiOperation({ summary: 'Search flights from itinerary context (ITN-26)' })
   searchFlights(@Param() params: IdParams, @Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
     return this.itineraries.searchFlights(params.id, query, user);
+  }
+
+  @Get(':id/hotels')
+  @ApiOperation({ summary: 'Search hotels from itinerary context (ITN-25)' })
+  searchHotels(@Param() params: IdParams, @Query() query: SearchHotelsDto, @CurrentUser() user: AuthUser) {
+    return this.itineraries.searchHotels(params.id, query, user);
   }
 
   @Post(':id/clone')

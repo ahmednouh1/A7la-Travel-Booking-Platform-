@@ -10,6 +10,8 @@ const user = { userId: USER_ID, email: 'ahmed@test.com', role: Role.USER };
 describe('ItinerariesService', () => {
   let model: Record<string, jest.Mock>;
   let transports: Record<string, jest.Mock>;
+  let flights: Record<string, jest.Mock>;
+  let hotels: Record<string, jest.Mock>;
   let service: ItinerariesService;
 
   beforeEach(() => {
@@ -20,7 +22,9 @@ describe('ItinerariesService', () => {
       findOneAndDelete: jest.fn(),
     };
     transports = { deleteMany: jest.fn() };
-    service = new ItinerariesService(model as any, transports as any);
+    flights = { search: jest.fn() };
+    hotels = { search: jest.fn() };
+    service = new ItinerariesService(model as any, transports as any, flights as any, hotels as any);
   });
 
   it('creates an itinerary owned by the authenticated user', async () => {
@@ -46,6 +50,20 @@ describe('ItinerariesService', () => {
     model.findOne.mockResolvedValue(null);
 
     await expect(service.findOwned(ITINERARY_ID, user)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('searches hotels only for an owned itinerary', async () => {
+    model.findOne.mockResolvedValue({ _id: ITINERARY_ID, owner: USER_ID });
+    hotels.search.mockResolvedValue({ items: [] });
+    const query = {
+      destination: 'Cairo',
+      checkIn: '2026-12-20',
+      checkOut: '2026-12-23',
+      guests: 2,
+    };
+
+    await expect(service.searchHotels(ITINERARY_ID, query as any, user)).resolves.toEqual({ items: [] });
+    expect(hotels.search).toHaveBeenCalledWith(query);
   });
 
   it('deletes the itinerary and its transport costs', async () => {

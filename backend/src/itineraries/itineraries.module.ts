@@ -16,10 +16,12 @@ import { TransportCostsService } from './services/transport-costs.service';
 import { ItineraryBonusesService } from './services/itinerary-bonuses.service';
 import { FlightsModule } from '../flights/flights.module';
 import { UploadsModule } from '../uploads/uploads.module';
+import { HotelsModule } from '../hotels/hotels.module';
 
 @Module({
   imports: [
     FlightsModule,
+    HotelsModule,
     UploadsModule,
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },
