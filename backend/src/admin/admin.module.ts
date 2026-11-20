@@ -15,6 +15,11 @@ import { AdminProvidersController } from './admin-providers.controller';
 import { AdminProvidersService } from './admin-providers.service';
 import { AdminBookingsController } from './admin-bookings.controller';
 import { AdminBookingsService } from './admin-bookings.service';
+import { BlogModule } from '../blog/blog.module';
+import { ReportsModule } from '../reports/reports.module';
+import { AdminReportsController } from './admin-reports.controller';
+import { AdminContentController } from './admin-content.controller';
+import { AdminReportsService } from './admin-reports.service';
 
 @Module({
   imports: [
@@ -25,6 +30,8 @@ import { AdminBookingsService } from './admin-bookings.service';
     HotelsModule,
     FlightBookingsModule,
     NotificationsModule,
+    BlogModule,
+    ReportsModule,
   ],
   controllers: [
     AdminAccountsController,
@@ -32,7 +39,9 @@ import { AdminBookingsService } from './admin-bookings.service';
     AdminAuditLogsController,
     AdminProvidersController,
     AdminBookingsController,
+    AdminReportsController,
+    AdminContentController,
   ],
-  providers: [AdminService, AdminProvidersService, RolesGuard, AdminBookingsService,],
+  providers: [AdminService, AdminProvidersService, RolesGuard, AdminBookingsService, AdminReportsService,],
 })
 export class AdminModule {}
