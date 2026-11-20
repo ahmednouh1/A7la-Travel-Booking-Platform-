@@ -13,6 +13,8 @@ import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module'
 import { NotificationsModule } from '../notifications/notifications.module';
 import { AdminProvidersController } from './admin-providers.controller';
 import { AdminProvidersService } from './admin-providers.service';
+import { AdminBookingsController } from './admin-bookings.controller';
+import { AdminBookingsService } from './admin-bookings.service';
 
 @Module({
   imports: [
@@ -29,7 +31,8 @@ import { AdminProvidersService } from './admin-providers.service';
     AdminModeratorsController,
     AdminAuditLogsController,
     AdminProvidersController,
+    AdminBookingsController,
   ],
-  providers: [AdminService, AdminProvidersService, RolesGuard],
+  providers: [AdminService, AdminProvidersService, RolesGuard, AdminBookingsService,],
 })
 export class AdminModule {}
