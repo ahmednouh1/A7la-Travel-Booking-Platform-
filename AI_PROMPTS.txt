@@ -229,96 +229,6 @@ Prompt:
 Review the hotel booking implementation for customer ownership and concurrency safety. Check multi-room booking transactions, room-night availability updates, temporary holds, booking confirmation, cancellation, and automatic expiration. Identify possible race conditions and recommend safe changes without interfering with the separate payment integration.
 
 ================================================
-
-Date: 2026-11-14
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: PAY-01, PAY-02, PAY-03, GEN-01
-Prompt:
-Read the project description and the task division and explain what the Hamza 2 part (payments, refunds, policy acceptance, notifications) has to build.
-How the output was used:
-Used the summary to plan the schemas, the endpoints and the order of work, and to find which services depend on teammates.
-================================================
-
-================================================
-Date: 2026-11-14
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: GEN-01
-Prompt:
-Help me write the Notification schema, service, controller and module following the existing auth and common code.
-How the output was used:
-Used the code as a starting point, checked it against the pagination DTO and the guards, and kept the same style as the team.
-================================================
-
-================================================
-Date: 2026-11-14
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: PAY-01, PAY-02, PAY-03
-Prompt:
-Create the Payment, Refund and PolicyAcceptance schemas using the rules in the requirements Excel (only store Stripe ID, amount, currency and status; refund statuses Pending, Refunded, Failed).
-How the output was used:
-Used the schemas and adjusted the fields to match the Excel rules.
-================================================
-
-================================================
-Date: 2026-11-19
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: PAY-01
-Prompt:
-How should the Stripe PaymentIntent and the webhook work so a booking is confirmed only after a verified payment?
-How the output was used:
-Used the explanation to write StripeService, PaymentsService and the webhook (signature check, rawBody in main.ts).
-================================================
-
-================================================
-Date: 2026-11-19
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: PAY-02
-Prompt:
-Show the provider policies for a booking and block payment until the user accepts them, storing the acceptance with a timestamp.
-How the output was used:
-Used the code for the policies service and controller and tested the build with tsc.
-================================================
-
-================================================
-Date: 2026-11-19
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: PAY-03, FLT-09, HTL-10
-Prompt:
-How to calculate a refund from cancellation tiers (days before and refund percent) and create it through the Stripe Refunds API?
-How the output was used:
-Used the explanation to write the tier calculation and RefundsService.issueForBooking.
-================================================
-
-================================================
-Date: 2026-11-19
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: PAY-01
-Prompt:
-Add a testCard option so a payment can be completed from Swagger, and a job that cancels the PaymentIntent when the booking hold expires.
-How the output was used:
-Used the code for the test card (test keys only) and the expiry job, and connected flight bookings through the booking adapter.
-================================================
-
-================================================
-Date: 2026-11-20
-Student: Hamza Abdelmeguid
-Tool: Claude
-Related Requirement: PAY-01
-Prompt:
-Review the webhook for duplicate Stripe events and fix any problem.
-How the output was used:
-Used the review to make the success handler idempotent with one atomic update.
-================================================
-
-
-=======
 Date: 2026-11-17
 Student: Youssef Elkess
 Tool: Claude
@@ -390,5 +300,89 @@ Help create an automated smoke test for my endpoints against the running backend
 How the output was used:
 Used to verify the module after merging with develop. The test revealed that GET /api/tags/:tag/posts returned 404; the bug was fixed in a separate PR and the final run on develop passed 69/69. Test data was removed from the shared database.
 ================================================
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: ACC-14, ACC-15, ACC-16
+Prompt:
+Review the existing authentication, authorization, User schema, UserStatus enum, and admin account implementation. Identify incorrect imports, module dependencies, guard registration, unsafe account updates, missing validation, and audit-logging issues. Compare the proposed code with the actual files rather than assuming paths or types.
 
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: Provider deactivation/reactivation
+Prompt:
+Inspect the existing airline and hotel provider schemas, flight and hotel services, and booking logic. Help implement administrator endpoints to deactivate and reactivate providers. Ensure inactive providers are handled correctly by relevant search and booking flows. Reuse existing services and schemas, and avoid unnecessary changes to teammates' modules.
 
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: ACC-13
+Prompt:
+Inspect the existing user schema, role definitions, authentication guards, and moderator-related functionality. Help implement a protected administrator endpoint for creating moderators, following the project's existing DTO, validation, authorization, and service conventions.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: GEN-07
+Prompt:
+Inspect the existing AuditLogs module, schema, and service. Help implement a protected, paginated GET /api/admin/audit-logs endpoint. Reuse the existing audit logging infrastructure and follow the project's pagination, sorting, authorization, and Swagger conventions.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: ACC-17
+Prompt:
+Inspect the existing flight-booking and hotel-booking schemas and modules. Help implement GET /api/admin/bookings to return both types of bookings in one globally sorted and paginated response. Reuse existing Mongoose model registrations, avoid duplicate schema registration, and add focused service and controller tests.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: GEN-09, GEN-10
+Prompt:
+Inspect the existing Report schema, ReportsModule, BlogModerationService, AuditLogsService, and related content services. Help implement:
+
+GET /api/admin/reports
+
+PATCH /api/admin/reports/:id
+
+DELETE /api/admin/content/:type/:id
+
+Administrators should be able to list reports, dismiss reports, take moderation action by hiding supported content, and delete supported content. Reuse existing services, record successful actions in audit logs, validate IDs and content types, and avoid modifying teammates' modules unnecessarily.
+
+================================================
+Date: 2026-11-20
+Student: Ali
+Tool: ChatGPT
+Related Requirement: Cross-cutting validation for admin endpoints
+Prompt:
+Help review and validate the completed admin endpoint implementation against the project requirements. Guide the testing and integration process, including TypeScript checks, the complete Jest test suite, production build, application startup, Swagger documentation, Git branch synchronization, and pull-request integration. Give exact terminal commands and verify each step before proceeding.
+Student: Hamza Abdelmeguid
+Related Requirement: PAY-01, PAY-02, PAY-03, GEN-01
+Read the project description and the task division and explain what the Hamza 2 part (payments, refunds, policy acceptance, notifications) has to build.
+Used the summary to plan the schemas, the endpoints and the order of work, and to find which services depend on teammates.
+Related Requirement: GEN-01
+Help me write the Notification schema, service, controller and module following the existing auth and common code.
+Used the code as a starting point, checked it against the pagination DTO and the guards, and kept the same style as the team.
+Related Requirement: PAY-01, PAY-02, PAY-03
+Create the Payment, Refund and PolicyAcceptance schemas using the rules in the requirements Excel (only store Stripe ID, amount, currency and status; refund statuses Pending, Refunded, Failed).
+Used the schemas and adjusted the fields to match the Excel rules.
+Related Requirement: PAY-01
+How should the Stripe PaymentIntent and the webhook work so a booking is confirmed only after a verified payment?
+Used the explanation to write StripeService, PaymentsService and the webhook (signature check, rawBody in main.ts).
+Related Requirement: PAY-02
+Show the provider policies for a booking and block payment until the user accepts them, storing the acceptance with a timestamp.
+Used the code for the policies service and controller and tested the build with tsc.
+Related Requirement: PAY-03, FLT-09, HTL-10
+How to calculate a refund from cancellation tiers (days before and refund percent) and create it through the Stripe Refunds API?
+Used the explanation to write the tier calculation and RefundsService.issueForBooking.
+Add a testCard option so a payment can be completed from Swagger, and a job that cancels the PaymentIntent when the booking hold expires.
+Used the code for the test card (test keys only) and the expiry job, and connected flight bookings through the booking adapter.
+Review the webhook for duplicate Stripe events and fix any problem.
+Used the review to make the success handler idempotent with one atomic update.
