@@ -1,0 +1,64 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import type { AuthUser } from '../../common/auth-user.interface';
+import { SearchPublicDto } from '../dto/itinerary.dto';
+import { LIST_FIELDS, WITHOUT_CHILD_IDS } from '../itineraries.constants';
+import { escapeRegExp, paginate } from '../itineraries.helpers';
+import { Itinerary } from '../schemas/itinerary.schema';
+import { TransportCost } from '../schemas/transport-cost.schema';
+
+const contains = (text: string) => new RegExp(escapeRegExp(text), 'i');
+
+/** What other people can see (ITN-20, ITN-21): search, view, clone. */
+@Injectable()
+export class PublicItinerariesService {
+  constructor(
+    @InjectModel(Itinerary.name) private readonly model: Model<Itinerary>,
+    @InjectModel(TransportCost.name) private readonly transports: Model<TransportCost>,
+  ) {}
+
+  search(query: SearchPublicDto) {
+    const conditions: object[] = [{ isPublic: true }];
+    if (query.country) conditions.push({ country: contains(query.country) });
+    if (query.city) conditions.push({ 'days.city': contains(query.city) });
+    if (query.q) {
+      const rx = contains(query.q);
+      conditions.push({ $or: [{ title: rx }, { country: rx }, { 'days.city': rx }] });
+    }
+    return paginate(this.model, { $and: conditions }, query, LIST_FIELDS);
+  }
+
+  async getOne(id: string) {
+    const itinerary = await this.model.findOne({ _id: id, isPublic: true }).lean();
+    if (!itinerary) throw new NotFoundException('Public itinerary not found');
+    return itinerary;
+  }
+
+  /** An independent PRIVATE copy that remembers where it came from. */
+  async clone(id: string, user: AuthUser) {
+    const source = await this.model
+      .findOne({ _id: id, $or: [{ isPublic: true }, { owner: user.userId }] }, WITHOUT_CHILD_IDS)
+      .lean();
+    if (!source) throw new NotFoundException('Itinerary not found');
+
+    const copy = await this.model.create({
+      owner: user.userId,
+      title: source.title,
+      country: source.country,
+      startDate: source.startDate,
+      days: source.days, // nested ids were left out, so MongoDB creates fresh ones
+      isPublic: false,
+      clonedFrom: source._id,
+      originalAuthor: source.originalAuthor ?? source.owner, // survives clones of clones
+    });
+
+    const costs = await this.transports
+      .find({ itineraryId: source._id }, '-_id -itineraryId -createdAt -updatedAt -__v')
+      .lean();
+    if (costs.length) {
+      await this.transports.insertMany(costs.map((cost) => ({ ...cost, itineraryId: copy._id })));
+    }
+    return copy;
+  }
+}
