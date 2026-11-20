@@ -1,0 +1,17 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FlightsModule } from '../flights/flights.module';
+import { FlightBooking, FlightBookingSchema } from './schemas/flight-booking.schema';
+import { FlightBookingsController } from './flight-bookings.controller';
+import { FlightBookingsService } from './flight-bookings.service';
+
+@Module({
+  imports: [
+    FlightsModule,
+    MongooseModule.forFeature([{ name: FlightBooking.name, schema: FlightBookingSchema }]),
+  ],
+  controllers: [FlightBookingsController],
+  providers: [FlightBookingsService],
+  exports: [FlightBookingsService],
+})
+export class FlightBookingsModule {}
