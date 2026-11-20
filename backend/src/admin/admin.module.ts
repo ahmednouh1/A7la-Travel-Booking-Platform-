@@ -8,6 +8,7 @@ import { AdminService } from './admin.service';
 import { FlightsModule } from '../flights/flights.module';
 import { HotelsModule } from '../hotels/hotels.module';
 import { AdminModeratorsController } from './admin-moderators.controller';
+import { AdminAuditLogsController } from './admin-audit-logs.controller';
 
 @Module({
   imports: [
@@ -17,7 +18,11 @@ import { AdminModeratorsController } from './admin-moderators.controller';
     FlightsModule,
     HotelsModule,
   ],
-  controllers: [AdminAccountsController, AdminModeratorsController],
+  controllers: [
+    AdminAccountsController,
+    AdminModeratorsController,
+    AdminAuditLogsController,
+  ],
   providers: [AdminService, RolesGuard],
 })
 export class AdminModule {}
