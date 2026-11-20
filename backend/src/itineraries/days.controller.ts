@@ -5,7 +5,8 @@ import { CurrentUser } from '../common/current-user.decorator';
 import { Auth } from './auth.decorator';
 import { DaysService } from './services/days.service';
 import { CreateDayDto, ReorderDaysDto, UpdateDayDto } from './dto/itinerary.dto';
-import { DayParams, IdParams } from './dto/params.dto';
+import { IdParams } from './dto/params.dto';
+import { ParseMongoIdPipe } from '../common/parse-mongo-id.pipe';
 
 @ApiTags('Itinerary days')
 @Auth()
@@ -24,9 +25,18 @@ export class DaysController {
 
   @Patch(':dayId')
   @ApiOperation({ summary: 'Edit a day (ITN-05)' })
-  update(@Param() p: DayParams, @Body() dto: UpdateDayDto, @CurrentUser() user: AuthUser) { return this.days.update(p.id, p.dayId, dto, user); }
+  update(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Param('dayId', ParseMongoIdPipe) dayId: string,
+    @Body() dto: UpdateDayDto,
+    @CurrentUser() user: AuthUser,
+  ) { return this.days.update(id, dayId, dto, user); }
 
   @Delete(':dayId')
   @ApiOperation({ summary: 'Delete a day; renumber and re-date the rest (ITN-07)' })
-  remove(@Param() p: DayParams, @CurrentUser() user: AuthUser) { return this.days.remove(p.id, p.dayId, user); }
+  remove(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Param('dayId', ParseMongoIdPipe) dayId: string,
+    @CurrentUser() user: AuthUser,
+  ) { return this.days.remove(id, dayId, user); }
 }
