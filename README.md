@@ -157,8 +157,8 @@ Optional bonus features implemented: itinerary PDF export and attaching bookings
 | Kirolous Bassem Ekladious | Authentication and users, admin seed, hotel reviews, shared Atlas database |
 | David Ramy | Airlines, airports, flights, flight search, reference data seed |
 | Abdelrahman Hesham | Flight bookings, seat holds, e-tickets |
-| Hamza (1) | Hotels, rooms, availability, hotel bookings |
-| Hamza (2) | Payments, refunds, policy acceptance, notifications |
+| Hamza Mohamed Ahmed Gomaa | Hotels, rooms, availability, hotel bookings |
+| Hamza Hazem | Payments, refunds, policy acceptance, notifications |
 | Ahmed Hany | Itineraries, budgets, exchange rates |
 | Youssef Elkess | Blog, comments, likes, reports, image uploads |
 
