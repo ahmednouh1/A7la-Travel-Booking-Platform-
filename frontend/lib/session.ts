@@ -1,0 +1,15 @@
+﻿import 'server-only';
+import { ApiError } from './api-error';
+import { apiServer } from './api.server';
+
+export type SessionUser = { userId: string; email: string; role: string };
+
+/** Returns the logged-in user, or null for guests. Used by layouts and protected pages. */
+export async function getSession(): Promise<SessionUser | null> {
+  try {
+    return await apiServer<SessionUser>('/auth/me');
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
