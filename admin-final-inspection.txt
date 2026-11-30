@@ -1,0 +1,163 @@
+﻿========== backend/src/auth/auth.module.ts ==========
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { UsersModule } from '../users/users.module';
+import { AuthService } from './auth.service';
+import { AuthController } from './auth.controller';
+import { AdminUsersController } from './admin-users.controller';
+import { JwtStrategy } from './jwt.strategy';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { SESSION_SECONDS } from './auth.constants';
+
+@Module({
+  imports: [
+    UsersModule,
+    PassportModule,
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.getOrThrow<string>('JWT_SECRET'),
+        signOptions: { expiresIn: SESSION_SECONDS },
+      }),
+    }),
+  ],
+  controllers: [AuthController, AdminUsersController],
+  providers: [AuthService, JwtStrategy, JwtAuthGuard],
+  exports: [JwtAuthGuard],
+})
+export class AuthModule {}
+
+========== backend/src/app.module.ts ==========
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { UsersModule } from './users/users.module';
+import { AuthModule } from './auth/auth.module';
+import { HotelsModule } from './hotels/hotels.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ReportsModule } from './reports/reports.module';
+import { UploadsModule } from './uploads/uploads.module';
+import { BlogModule } from './blog/blog.module';
+import { ItinerariesModule } from './itineraries/itineraries.module';
+
+@Module({
+  imports: [
+    ScheduleModule.forRoot(),
+    ConfigModule.forRoot({ isGlobal: true }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        uri: configService.getOrThrow<string>('MONGODB_URI'),
+      }),
+    }),
+    AuditLogsModule,
+    UsersModule,
+    AuthModule,
+    HotelsModule,
+    ReportsModule,
+    UploadsModule,
+    BlogModule,
+    ItinerariesModule,
+  ],
+  controllers: [AppController],
+  providers: [AppService],
+})
+export class AppModule {}
+
+========== backend/src/common/pagination-query.dto.ts ==========
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+
+export class PaginationQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit: number = 10;
+
+  @IsOptional()
+  @IsString()
+  sort?: string;
+}
+
+========== backend/src/audit-logs/audit-logs.service.ts ==========
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { AuditLog, AuditLogDocument } from './schemas/audit-log.schema';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+
+@Injectable()
+export class AuditLogsService {
+  private readonly logger = new Logger(AuditLogsService.name);
+
+  constructor(
+    @InjectModel(AuditLog.name)
+    private readonly auditLogModel: Model<AuditLogDocument>,
+  ) {}
+
+  async log(
+  actorId: string,
+  action: string,
+  targetType: string,
+  targetId?: string,
+  details?: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await this.auditLogModel.create({
+      actorId: new Types.ObjectId(actorId),
+      action,
+      targetType,
+      targetId,
+      details,
+    });
+  } catch (err) {
+    this.logger.error(
+      `Failed to write audit log: ${action}`,
+      err instanceof Error ? err.stack : String(err),
+    );
+  }
+}
+
+  async findAll(query: PaginationQueryDto) {
+    const { page, limit, sort } = query;
+    const skip = (page - 1) * limit;
+
+    const sortField = sort ? sort.replace(/^-/, '') : 'createdAt';
+    const sortDir = sort ? (sort.startsWith('-') ? -1 : 1) : -1;
+
+    const [items, total] = await Promise.all([
+      this.auditLogModel
+        .find()
+        .sort({ [sortField]: sortDir })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      this.auditLogModel.countDocuments(),
+    ]);
+
+    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+}
+
+========== JEST CONFIG FILES ==========
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\node_modules\@nestjs\schematics\dist\lib\application\files\js\test\jest-e2e.json
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\node_modules\@nestjs\schematics\dist\lib\application\files\js\jest.config.js
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\node_modules\@nestjs\schematics\dist\lib\application\files\ts\test\jest-e2e.json
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\node_modules\@nestjs\schematics\dist\lib\application\files\ts\jest.config.ts
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\node_modules\@nestjs\schematics\dist\lib\sub-app\files\js\test\jest-e2e.json
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\node_modules\@nestjs\schematics\dist\lib\sub-app\files\ts\test\jest-e2e.json
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\test\jest-e2e.json
+C:\Users\PC\A7la-Travel-Booking-Platform-\backend\jest.config.ts

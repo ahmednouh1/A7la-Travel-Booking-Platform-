@@ -1,0 +1,1485 @@
+﻿========== CURRENT BRANCH: src/flights/schemas/flight.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
+
+export type FlightDocument = HydratedDocument<Flight>;
+
+@Schema({ _id: true })
+export class CabinInventory {
+  @Prop({ required: true, trim: true }) cabinId: string;
+  @Prop({ required: true, enum: ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'] }) cabin: string;
+  @Prop({ required: true, min: 0 }) price: number;
+  @Prop({ required: true, min: 0 }) totalSeats: number;
+  @Prop({ required: true, min: 0 }) availableSeats: number;
+}
+export const CabinInventorySchema = SchemaFactory.createForClass(CabinInventory);
+
+@Schema({ timestamps: true })
+export class Flight {
+  @Prop({ type: Types.ObjectId, ref: 'Airline', required: true, index: true }) airlineId: Types.ObjectId;
+  @Prop({ required: true, trim: true, index: true }) flightNumber: string;
+  @Prop({ required: true, trim: true, uppercase: true, index: true }) departureAirportCode: string;
+  @Prop({ required: true, trim: true, uppercase: true, index: true }) arrivalAirportCode: string;
+  @Prop({ required: true, type: Date, index: true }) departureAt: Date;
+  @Prop({ required: true, type: Date, index: true }) arrivalAt: Date;
+  @Prop({ type: [CabinInventorySchema], default: [] }) cabins: CabinInventory[];
+  @Prop({ type: String, enum: ['SCHEDULED', 'DELAYED', 'CANCELLED'], default: 'SCHEDULED', index: true }) status: string;
+  @Prop({ trim: true }) aircraft?: string;
+}
+export const FlightSchema = SchemaFactory.createForClass(Flight);
+FlightSchema.index({ departureAirportCode: 1, arrivalAirportCode: 1, departureAt: 1, status: 1 });
+
+
+========== CURRENT BRANCH: src/flights/flights.service.ts ==========
+import {
+  BadRequestException, ConflictException, ForbiddenException, Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Airline, AirlineDocument } from './schemas/airline.schema';
+import { CabinInventory, Flight, FlightDocument } from './schemas/flight.schema';
+import { Airport, AirportDocument } from './schemas/reference-data.schema';
+import { AuthUser } from '../common/auth-user.interface';
+import { CreateAirlineDto, UpdateAirlineDto } from './dto/airline.dto';
+import { CreateFlightDto, UpdateCabinDto, UpdateFlightDto } from './dto/flight.dto';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+
+@Injectable()
+export class FlightsService {
+  constructor(
+    @InjectModel(Airline.name) private readonly airlines: Model<AirlineDocument>,
+    @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
+    @InjectModel(Airport.name) private readonly airports: Model<AirportDocument>,
+  ) {}
+
+  private async airlineAccess(airlineId: string, user: AuthUser) {
+    if (user.role === Role.ADMIN) return;
+    if (user.role !== Role.AIRLINE_MOD || user.providerId !== airlineId) {
+      throw new ForbiddenException('You can manage only your assigned airline');
+    }
+  }
+  private async flightAccess(flight: FlightDocument, user: AuthUser) {
+    await this.airlineAccess(flight.airlineId.toString(), user);
+  }
+
+  async createAirline(dto: CreateAirlineDto) {
+    try { return await this.airlines.create(dto); }
+    catch (e) {
+      if ((e as { code?: number }).code === 11000) throw new ConflictException('Airline code already exists');
+      throw e;
+    }
+  }
+  async getAirline(id: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid airline id');
+    const airline = await this.airlines.findById(id).lean();
+    if (!airline) throw new NotFoundException('Airline not found');
+    return airline;
+  }
+  async updateAirline(id: string, dto: UpdateAirlineDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid airline id');
+    await this.airlineAccess(id, user);
+    try {
+      const airline = await this.airlines.findByIdAndUpdate(id, { $set: dto }, { new: true, runValidators: true });
+      if (!airline) throw new NotFoundException('Airline not found');
+      return airline;
+    } catch (e) {
+      if ((e as { code?: number }).code === 11000) throw new ConflictException('Airline code already exists');
+      throw e;
+    }
+  }
+
+  async listAirports(query: PaginationQueryDto & { search?: string; countryId?: string; cityId?: string }) {
+    const filter: Record<string, unknown> = {};
+    if (query.search) filter.$or = [
+      { name: { $regex: query.search, $options: 'i' } },
+      { iataCode: { $regex: query.search, $options: 'i' } },
+    ];
+    if (query.countryId) filter.countryId = query.countryId;
+    if (query.cityId) filter.cityId = query.cityId;
+    const page = query.page || 1, limit = query.limit || 10;
+    const [items, total] = await Promise.all([
+      this.airports.find(filter).sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+      this.airports.countDocuments(filter),
+    ]);
+    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+
+  async createFlight(dto: CreateFlightDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(dto.airlineId)) throw new BadRequestException('Invalid airline id');
+    await this.airlineAccess(dto.airlineId, user);
+    const airline = await this.airlines.findById(dto.airlineId);
+    if (!airline || !airline.isActive) throw new NotFoundException('Active airline not found');
+    const departure = new Date(dto.departureAt), arrival = new Date(dto.arrivalAt);
+    if (arrival <= departure) throw new BadRequestException('Arrival must be after departure');
+    const [from, to] = await Promise.all([
+      this.airports.findOne({ iataCode: dto.departureAirportCode.toUpperCase() }),
+      this.airports.findOne({ iataCode: dto.arrivalAirportCode.toUpperCase() }),
+    ]);
+    if (!from || !to) throw new BadRequestException('Departure and arrival airports must exist in reference data');
+    if (from.iataCode === to.iataCode) throw new BadRequestException('Departure and arrival airports must differ');
+    const cabins = dto.cabins.map(c => ({
+      ...c, cabinId: c.cabinId, availableSeats: c.totalSeats,
+    }));
+    return this.flights.create({
+      ...dto, departureAirportCode: from.iataCode, arrivalAirportCode: to.iataCode,
+      departureAt: departure, arrivalAt: arrival, cabins,
+    });
+  }
+
+  async search(query: Record<string, string | undefined>) {
+    const {
+      from, to, departureDate, returnDate, tripType = 'one-way', cabin,
+      adults = '1', children = '0', infants = '0', minPrice, maxPrice,
+      sort = 'departureAt', order = 'asc', page = '1', limit = '10',
+    } = query;
+    if (!from || !to || !departureDate) throw new BadRequestException('from, to and departureDate are required');
+    if (from.toUpperCase() === to.toUpperCase()) throw new BadRequestException('Origin and destination must differ');
+    if (!['one-way', 'round-trip'].includes(tripType)) throw new BadRequestException('tripType must be one-way or round-trip');
+    if (tripType === 'round-trip' && !returnDate) throw new BadRequestException('returnDate is required for round-trip');
+    const counts = [adults, children, infants].map(Number);
+    if (counts.some(n => !Number.isInteger(n) || n < 0) || counts[0] < 1) throw new BadRequestException('Passenger counts are invalid');
+    const passengers = counts.reduce((a, b) => a + b, 0);
+    const start = new Date(departureDate), end = new Date(departureDate);
+    if (Number.isNaN(start.getTime())) throw new BadRequestException('Invalid departureDate');
+    end.setUTCDate(end.getUTCDate() + 1);
+    const filter: Record<string, unknown> = {
+      departureAirportCode: from.toUpperCase(), arrivalAirportCode: to.toUpperCase(),
+      departureAt: { $gte: start, $lt: end }, status: { $ne: 'CANCELLED' },
+    };
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      const price: Record<string, number> = {};
+      if (minPrice !== undefined) price.$gte = Number(minPrice);
+      if (maxPrice !== undefined) price.$lte = Number(maxPrice);
+      if (Object.values(price).some(n => !Number.isFinite(n) || n < 0)) throw new BadRequestException('Invalid price range');
+      filter['cabins.price'] = price;
+    }
+    const pageNo = Math.max(1, Number(page)), pageSize = Math.min(100, Math.max(1, Number(limit)));
+    const allowedSort = ['departureAt', 'arrivalAt', 'flightNumber', 'price'];
+    if (!allowedSort.includes(sort)) throw new BadRequestException('Unsupported sort field');
+    const direction = order === 'desc' ? -1 : 1;
+    const docs = await this.flights.find(filter).sort({ [sort]: direction }).lean();
+    let filtered = docs.map(f => ({
+      ...f,
+      cabins: f.cabins.filter(c => (!cabin || c.cabin === cabin.toUpperCase()) && c.availableSeats >= passengers
+        && (minPrice === undefined || c.price >= Number(minPrice))
+        && (maxPrice === undefined || c.price <= Number(maxPrice))),
+    })).filter(f => f.cabins.length > 0);
+    const total = filtered.length;
+    const items = filtered.slice((pageNo - 1) * pageSize, pageNo * pageSize);
+    let returnFlights: any[] = [];
+    if (tripType === 'round-trip') {
+      const retStart = new Date(returnDate!); const retEnd = new Date(retStart); retEnd.setUTCDate(retEnd.getUTCDate() + 1);
+      if (Number.isNaN(retStart.getTime()) || retStart < end) throw new BadRequestException('returnDate must be a valid date after departureDate');
+      const ret = await this.flights.find({
+        departureAirportCode: to.toUpperCase(), arrivalAirportCode: from.toUpperCase(),
+        departureAt: { $gte: retStart, $lt: retEnd }, status: { $ne: 'CANCELLED' },
+        ...(cabin ? { 'cabins.cabin': cabin.toUpperCase() } : {}),
+      }).sort({ [sort]: direction }).lean();
+      returnFlights = ret.map(f => ({ ...f, cabins: f.cabins.filter(c => c.availableSeats >= passengers && (!cabin || c.cabin === cabin.toUpperCase()) && (minPrice === undefined || c.price >= Number(minPrice)) && (maxPrice === undefined || c.price <= Number(maxPrice))) })).filter(f => f.cabins.length);
+      if (sort === 'price') returnFlights = returnFlights.sort((a, b) => direction * (Math.min(...a.cabins.map((c: CabinInventory) => c.price)) - Math.min(...b.cabins.map((c: CabinInventory) => c.price))));
+    }
+    return { items, returnFlights, total, page: pageNo, limit: pageSize, pages: Math.ceil(total / pageSize), tripType };
+  }
+
+  async getFlight(id: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id).populate('airlineId', 'name code').lean();
+    if (!flight) throw new NotFoundException('Flight not found');
+    return flight;
+  }
+  async updateFlight(id: string, dto: UpdateFlightDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const existing = await this.flights.findById(id);
+    if (!existing) throw new NotFoundException('Flight not found');
+    await this.flightAccess(existing, user);
+    const update = { ...dto } as Record<string, unknown>;
+    if (dto.departureAirportCode || dto.arrivalAirportCode) {
+      const [from, to] = await Promise.all([
+        this.airports.findOne({ iataCode: (dto.departureAirportCode ?? existing.departureAirportCode).toUpperCase() }),
+        this.airports.findOne({ iataCode: (dto.arrivalAirportCode ?? existing.arrivalAirportCode).toUpperCase() }),
+      ]);
+      if (!from || !to) throw new BadRequestException('Departure and arrival airports must exist in reference data');
+      if (from.iataCode === to.iataCode) throw new BadRequestException('Departure and arrival airports must differ');
+      update.departureAirportCode = from.iataCode;
+      update.arrivalAirportCode = to.iataCode;
+    }
+    if (dto.departureAt) update.departureAt = new Date(dto.departureAt);
+    if (dto.arrivalAt) update.arrivalAt = new Date(dto.arrivalAt);
+    const departure = (update.departureAt as Date) || existing.departureAt;
+    const arrival = (update.arrivalAt as Date) || existing.arrivalAt;
+    if (arrival <= departure) throw new BadRequestException('Arrival must be after departure');
+    return this.flights.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
+  }
+  async cancelFlight(id: string, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    if (flight.status === 'CANCELLED') return flight;
+    flight.status = 'CANCELLED';
+    return flight.save();
+  }
+  async addCabin(id: string, dto: any, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    if (flight.cabins.some(c => c.cabinId === dto.cabinId)) throw new ConflictException('Cabin id already exists');
+    flight.cabins.push({ ...dto, availableSeats: dto.totalSeats } as never);
+    return flight.save();
+  }
+  async updateCabin(id: string, cabinId: string, dto: UpdateCabinDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    const cabin = flight.cabins.find(c => c.cabinId === cabinId);
+    if (!cabin) throw new NotFoundException('Cabin not found');
+    if (dto.totalSeats !== undefined) {
+      const occupied = cabin.totalSeats - cabin.availableSeats;
+      if (dto.totalSeats < occupied) throw new BadRequestException('Total seats cannot be less than already occupied seats');
+      cabin.availableSeats = dto.availableSeats ?? dto.totalSeats - occupied;
+      cabin.totalSeats = dto.totalSeats;
+    } else if (dto.availableSeats !== undefined) {
+      if (dto.availableSeats > cabin.totalSeats) throw new BadRequestException('Available seats cannot exceed total seats');
+      cabin.availableSeats = dto.availableSeats;
+    }
+    if (dto.price !== undefined) cabin.price = dto.price;
+    if (dto.cabin !== undefined) cabin.cabin = dto.cabin;
+    return flight.save();
+  }
+  async bookings(id: string, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    // Booking schema belongs to the flight-booking feature; this endpoint returns the scoped flight summary.
+    return { flightId: id, message: 'Booking records are provided by the Flight Bookings module.' };
+  }
+  async passengerExport(id: string, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    return 'bookingReference,passengerName,passengerType,cabin\r\n';
+  }
+}
+
+
+========== CURRENT BRANCH: src/hotels/schemas/hotel-booking.schema.ts ==========
+
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export enum HotelBookingStatus {
+  PENDING_PAYMENT = 'PENDING_PAYMENT',
+  CONFIRMED = 'CONFIRMED',
+  CANCELLED = 'CANCELLED',
+  FAILED = 'FAILED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum HotelPaymentStatus {
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+}
+
+export type HotelBookingDocument =
+  HydratedDocument<HotelBooking>;
+
+@Schema({ _id: false })
+export class BookedRoom {
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'Room',
+  })
+  roomId: Types.ObjectId;
+
+  @Prop({ required: true })
+  roomNumber: string;
+
+  @Prop({
+    type: [Number],
+    required: true,
+  })
+  nightlyPrices: number[];
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 0,
+  })
+  totalPrice: number;
+}
+
+export const BookedRoomSchema =
+  SchemaFactory.createForClass(BookedRoom);
+
+@Schema({ timestamps: true })
+export class HotelBooking {
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'User',
+  })
+  userId: Types.ObjectId;
+
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'Hotel',
+  })
+  hotelId: Types.ObjectId;
+
+  @Prop({
+    type: [BookedRoomSchema],
+    required: true,
+    validate: {
+      validator: (rooms: BookedRoom[]) => rooms.length > 0,
+      message: 'A booking must contain at least one room',
+    },
+  })
+  rooms: BookedRoom[];
+
+  @Prop({
+    type: Date,
+    required: true,
+  })
+  checkIn: Date;
+
+  @Prop({
+    type: Date,
+    required: true,
+  })
+  checkOut: Date;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 1,
+  })
+  guests: number;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 0,
+  })
+  totalPrice: number;
+
+  @Prop({
+    type: String,
+    enum: HotelBookingStatus,
+    default: HotelBookingStatus.PENDING_PAYMENT,
+  })
+  bookingStatus: HotelBookingStatus;
+
+  @Prop({
+    type: String,
+    enum: HotelPaymentStatus,
+    default: HotelPaymentStatus.PENDING,
+  })
+  paymentStatus: HotelPaymentStatus;
+
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Payment',
+    required: false,
+  })
+  paymentId?: Types.ObjectId;
+
+
+  @Prop({ type: Date, required: false })
+  holdExpiresAt?: Date;
+
+
+  @Prop({
+    type: Date,
+    required: false,
+  })
+  cancelledAt?: Date;
+
+  @Prop({
+    type: String,
+    required: false,
+  })
+  cancellationReason?: string;
+}
+
+export const HotelBookingSchema =
+  SchemaFactory.createForClass(HotelBooking);
+
+
+========== CURRENT BRANCH: src/hotels/hotels.service.ts ==========
+
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
+
+import { InjectModel, InjectConnection } from '@nestjs/mongoose';
+import { Connection, Model } from 'mongoose';
+
+import { Hotel, HotelDocument, HotelStatus } from './schemas/hotel.schema';
+import { Room, RoomDocument, RoomStatus } from './schemas/room.schema';
+
+import {
+  RoomNight,
+  RoomNightDocument,
+  RoomNightStatus,
+} from './schemas/room-night.schema';
+
+import {
+  HotelPolicy,
+  HotelPolicyDocument,
+} from './schemas/hotel-policy.schema';
+
+import {
+  HotelBooking,
+  HotelBookingDocument,
+  HotelBookingStatus,
+  HotelPaymentStatus,
+} from './schemas/hotel-booking.schema';
+
+import { SearchAvailableRoomsDto } from './dto/search-available-rooms.dto';
+import { CreateHotelDto } from './dto/create-hotel.dto';
+import { UpdateHotelDto } from './dto/update-hotel.dto';
+import { CreateRoomDto } from './dto/create-room.dto';
+import { UpdateRoomDto } from './dto/update-room.dto';
+import { ManageAvailabilityDto } from './dto/manage-availability.dto';
+import { UpdateHotelPolicyDto } from './dto/update-hotel-policy.dto';
+import { SearchHotelsDto } from './dto/search-hotels.dto';
+import { CreateHotelBookingDto } from './dto/create-hotel-booking.dto';
+import { Cron, CronExpression } from '@nestjs/schedule';
+
+@Injectable()
+export class HotelsService {
+  constructor(
+    @InjectModel(Hotel.name)
+    private readonly hotelModel: Model<HotelDocument>,
+
+    @InjectModel(Room.name)
+    private readonly roomModel: Model<RoomDocument>,
+
+    @InjectModel(RoomNight.name)
+    private readonly roomNightModel: Model<RoomNightDocument>,
+
+    @InjectModel(HotelPolicy.name)
+    private readonly hotelPolicyModel: Model<HotelPolicyDocument>,
+
+    @InjectModel(HotelBooking.name)
+    private readonly hotelBookingModel: Model<HotelBookingDocument>,
+
+    @InjectConnection()
+    private readonly connection: Connection,
+  ) {}
+
+  async create(dto: CreateHotelDto, ownerId: string) {
+    return this.hotelModel.create({ ...dto, ownerId });
+  }
+
+  async findAll() {
+    return this.hotelModel.find().exec();
+  }
+
+  async findById(id: string) {
+    const hotel = await this.hotelModel.findById(id).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    return hotel;
+  }
+
+  async updateHotel(id: string, dto: UpdateHotelDto) {
+    const hotel = await this.hotelModel.findByIdAndUpdate(
+      id,
+      { $set: dto },
+      { returnDocument: 'after', runValidators: true },
+    ).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    return hotel;
+  }
+
+  async addRoom(hotelId: string, createRoomDto: CreateRoomDto) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    return this.roomModel.create({
+      ...createRoomDto,
+      hotelId: hotel._id,
+    });
+  }
+
+  async updateRoom(
+    hotelId: string,
+    roomId: string,
+    updateRoomDto: UpdateRoomDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const room = await this.roomModel.findOneAndUpdate(
+      { _id: roomId, hotelId: hotel._id },
+      { $set: updateRoomDto },
+      { returnDocument: 'after', runValidators: true },
+    ).exec();
+
+    if (!room) {
+      throw new NotFoundException('Room not found in this hotel');
+    }
+
+    return room;
+  }
+
+  async deleteRoom(hotelId: string, roomId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const room = await this.roomModel.findOneAndDelete({
+      _id: roomId,
+      hotelId: hotel._id,
+    }).exec();
+
+    if (!room) {
+      throw new NotFoundException('Room not found in this hotel');
+    }
+
+    return {
+      message: 'Room deleted successfully',
+      deletedRoom: room,
+    };
+  }
+
+  async manageAvailability(
+    hotelId: string,
+    roomId: string,
+    dto: ManageAvailabilityDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const room = await this.roomModel.findOne({
+      _id: roomId,
+      hotelId: hotel._id,
+    }).exec();
+
+    if (!room) {
+      throw new NotFoundException('Room not found in this hotel');
+    }
+
+    if (dto.status === RoomNightStatus.BOOKED) {
+      throw new BadRequestException(
+        'Room availability cannot be manually set to BOOKED',
+      );
+    }
+
+    const uniqueDates = [...new Set(dto.dates)];
+    const results = [];
+
+    for (const dateString of uniqueDates) {
+      const date = new Date(
+        `${dateString.slice(0, 10)}T00:00:00.000Z`,
+      );
+
+      const existingNight = await this.roomNightModel.findOne({
+        roomId: room._id,
+        date,
+      }).exec();
+
+      if (existingNight?.status === RoomNightStatus.BOOKED) {
+        throw new ConflictException(
+          `The room is already booked on ${dateString}`,
+        );
+      }
+
+      const update: Record<string, any> = {
+        status: dto.status,
+      };
+
+      if (dto.pricePerNight !== undefined) {
+        update.pricePerNight = dto.pricePerNight;
+      }
+
+      const night = await this.roomNightModel.findOneAndUpdate(
+        { roomId: room._id, date },
+        {
+          $set: update,
+          $setOnInsert: { roomId: room._id, date },
+        },
+        {
+          returnDocument: 'after',
+          upsert: true,
+          runValidators: true,
+        },
+      ).exec();
+
+      results.push(night);
+    }
+
+    return {
+      message: 'Room availability updated successfully',
+      updatedNights: results,
+    };
+  }
+
+  async getHotelAvailability(hotelId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const rooms = await this.roomModel
+      .find({ hotelId: hotel._id })
+      .exec();
+
+    const roomIds = rooms.map((room) => room._id);
+
+    const availability = await this.roomNightModel
+      .find({ roomId: { $in: roomIds } })
+      .sort({ date: 1 })
+      .exec();
+
+    return {
+      hotelId: hotel._id,
+      totalRooms: rooms.length,
+      availability,
+    };
+  }
+
+  async updateHotelPolicy(
+    hotelId: string,
+    dto: UpdateHotelPolicyDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const policy = await this.hotelPolicyModel.findOneAndUpdate(
+      { hotelId: hotel._id },
+      {
+        $set: dto,
+        $setOnInsert: { hotelId: hotel._id },
+      },
+      {
+        returnDocument: 'after',
+        upsert: true,
+        runValidators: true,
+      },
+    ).exec();
+
+    return {
+      message: 'Hotel policy saved successfully',
+      policy,
+    };
+  }
+
+  async getHotelPolicy(hotelId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const policy = await this.hotelPolicyModel
+      .findOne({ hotelId: hotel._id })
+      .exec();
+
+    if (!policy) {
+      throw new NotFoundException(
+        'No policy has been created for this hotel yet',
+      );
+    }
+
+    return policy;
+  }
+
+  async search(query: SearchHotelsDto) {
+    const checkIn = new Date(
+      `${query.checkIn.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    const checkOut = new Date(
+      `${query.checkOut.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    if (
+      Number.isNaN(checkIn.getTime()) ||
+      Number.isNaN(checkOut.getTime()) ||
+      checkOut <= checkIn
+    ) {
+      throw new BadRequestException(
+        'Check-out date must be after check-in date',
+      );
+    }
+
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException(
+        'Minimum price cannot be greater than maximum price',
+      );
+    }
+
+    const requiredDates: Date[] = [];
+
+    for (
+      const date = new Date(checkIn);
+      date < checkOut;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      requiredDates.push(new Date(date));
+    }
+
+    const hotels = await this.hotelModel.find({
+      city: { $regex: query.destination, $options: 'i' },
+      status: HotelStatus.ACTIVE,
+    }).exec();
+
+    const results = [];
+
+    for (const hotel of hotels) {
+      const rooms = await this.roomModel.find({
+        hotelId: hotel._id,
+        status: RoomStatus.ACTIVE,
+        capacity: { $gte: query.guests },
+      }).exec();
+
+      const availableRooms = [];
+
+      for (const room of rooms) {
+        const roomNights = await this.roomNightModel.find({
+          roomId: room._id,
+          date: { $gte: checkIn, $lt: checkOut },
+        }).sort({ date: 1 }).exec();
+
+        if (
+          roomNights.length !== requiredDates.length ||
+          roomNights.some(
+            (night, index) =>
+              night.status !== RoomNightStatus.AVAILABLE ||
+              night.date.getTime() !== requiredDates[index].getTime(),
+          )
+        ) {
+          continue;
+        }
+
+        const nightlyPrices = roomNights.map(
+          (night) => night.pricePerNight ?? room.pricePerNight,
+        );
+
+        const highestNightlyPrice = Math.max(...nightlyPrices);
+        const lowestNightlyPrice = Math.min(...nightlyPrices);
+
+        if (
+          query.minPrice !== undefined &&
+          highestNightlyPrice < query.minPrice
+        ) {
+          continue;
+        }
+
+        if (
+          query.maxPrice !== undefined &&
+          lowestNightlyPrice > query.maxPrice
+        ) {
+          continue;
+        }
+
+        const roomAmenities = room.amenities.map((item) =>
+          item.toLowerCase(),
+        );
+
+        const hasRequestedAmenities = (query.amenities ?? []).every(
+          (amenity) => roomAmenities.includes(amenity.toLowerCase()),
+        );
+
+        if (!hasRequestedAmenities) {
+          continue;
+        }
+
+        const totalPrice = nightlyPrices.reduce(
+          (total, price) => total + price,
+          0,
+        );
+
+        availableRooms.push({
+          ...room.toObject(),
+          nightlyPrices,
+          totalPrice,
+        });
+      }
+
+      if (availableRooms.length > 0) {
+        const cheapestRoomPrice = Math.min(
+          ...availableRooms.map((room) => room.pricePerNight),
+        );
+
+        results.push({
+          ...hotel.toObject(),
+          availableRooms,
+          cheapestRoomPrice,
+        });
+      }
+    }
+
+    if (query.sortBy === 'price') {
+      results.sort((a, b) =>
+        query.sortOrder === 'desc'
+          ? b.cheapestRoomPrice - a.cheapestRoomPrice
+          : a.cheapestRoomPrice - b.cheapestRoomPrice,
+      );
+    } else {
+      results.sort((a, b) => {
+        const comparison = a.name.localeCompare(b.name);
+
+        return query.sortOrder === 'desc'
+          ? -comparison
+          : comparison;
+      });
+    }
+
+    return {
+      destination: query.destination,
+      checkIn: query.checkIn,
+      checkOut: query.checkOut,
+      guests: query.guests,
+      totalHotels: results.length,
+      hotels: results,
+    };
+  }
+
+  async getAvailableRooms(
+    hotelId: string,
+    query: SearchAvailableRoomsDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const checkIn = new Date(
+      `${query.checkIn.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    const checkOut = new Date(
+      `${query.checkOut.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    if (
+      Number.isNaN(checkIn.getTime()) ||
+      Number.isNaN(checkOut.getTime()) ||
+      checkOut <= checkIn
+    ) {
+      throw new BadRequestException(
+        'Check-out date must be after check-in date',
+      );
+    }
+
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException(
+        'Minimum price cannot be greater than maximum price',
+      );
+    }
+
+    const requiredDates: Date[] = [];
+
+    for (
+      const date = new Date(checkIn);
+      date < checkOut;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      requiredDates.push(new Date(date));
+    }
+
+    const rooms = await this.roomModel.find({
+      hotelId: hotel._id,
+      status: RoomStatus.ACTIVE,
+      capacity: { $gte: query.guests },
+    }).exec();
+
+    const availableRooms = [];
+
+    for (const room of rooms) {
+      const roomNights = await this.roomNightModel.find({
+        roomId: room._id,
+        date: { $gte: checkIn, $lt: checkOut },
+      }).sort({ date: 1 }).exec();
+
+      if (
+        roomNights.length !== requiredDates.length ||
+        roomNights.some(
+          (night, index) =>
+            night.status !== RoomNightStatus.AVAILABLE ||
+            night.date.getTime() !== requiredDates[index].getTime(),
+        )
+      ) {
+        continue;
+      }
+
+      const nightlyPrices = roomNights.map(
+        (night) => night.pricePerNight ?? room.pricePerNight,
+      );
+
+      const totalPrice = nightlyPrices.reduce(
+        (total, price) => total + price,
+        0,
+      );
+
+      if (
+        query.minPrice !== undefined &&
+        totalPrice < query.minPrice
+      ) {
+        continue;
+      }
+
+      if (
+        query.maxPrice !== undefined &&
+        totalPrice > query.maxPrice
+      ) {
+        continue;
+      }
+
+      availableRooms.push({
+        ...room.toObject(),
+        nightlyPrices,
+        totalPrice,
+      });
+    }
+
+    return {
+      hotelId: hotel._id,
+      hotelName: hotel.name,
+      checkIn: query.checkIn,
+      checkOut: query.checkOut,
+      guests: query.guests,
+      totalAvailableRooms: availableRooms.length,
+      availableRooms,
+    };
+  }
+
+  // HTL-22: Get all reservations belonging to a hotel
+  async getHotelReservations(hotelId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const reservations = await this.hotelBookingModel
+      .find({ hotelId: hotel._id })
+      .sort({ createdAt: -1 })
+      .exec();
+
+    return {
+      hotelId: hotel._id,
+      hotelName: hotel.name,
+      totalReservations: reservations.length,
+      reservations,
+    };
+  }
+   
+ 
+  // HTL-16, HTL-18: Create a hotel booking with multiple rooms
+  async createBooking(
+    dto: CreateHotelBookingDto,
+    userId: string,
+  ) {
+    const checkIn = new Date(
+      `${dto.checkIn.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    const checkOut = new Date(
+      `${dto.checkOut.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    if (
+      Number.isNaN(checkIn.getTime()) ||
+      Number.isNaN(checkOut.getTime()) ||
+      checkOut <= checkIn
+    ) {
+      throw new BadRequestException(
+        'Check-out must be after check-in',
+      );
+    }
+
+    const roomIds = [...new Set(dto.roomIds)];
+
+    if (roomIds.length !== dto.roomIds.length) {
+      throw new BadRequestException(
+        'Duplicate room IDs are not allowed',
+      );
+    }
+
+    const requiredDates: Date[] = [];
+
+    for (
+      const date = new Date(checkIn);
+      date < checkOut;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      requiredDates.push(new Date(date));
+    }
+
+    // Temporary hold duration: 15 minutes.
+    const bookingHoldExpiresAt = new Date(
+      Date.now() + 15 * 60 * 1000,
+    );
+
+    const session = await this.connection.startSession();
+
+    let createdBooking: any;
+
+    try {
+      await session.withTransaction(async () => {
+        const hotel = await this.hotelModel
+          .findById(dto.hotelId)
+          .session(session)
+          .exec();
+
+        if (!hotel || hotel.status !== HotelStatus.ACTIVE) {
+          throw new NotFoundException(
+            'Active hotel not found',
+          );
+        }
+
+        const rooms = await this.roomModel
+          .find({
+            _id: { $in: roomIds },
+            hotelId: hotel._id,
+            status: RoomStatus.ACTIVE,
+          })
+          .session(session)
+          .exec();
+
+        if (rooms.length !== roomIds.length) {
+          throw new BadRequestException(
+            'One or more rooms do not belong to this hotel or are inactive',
+          );
+        }
+
+        const totalCapacity = rooms.reduce(
+          (total, room) => total + room.capacity,
+          0,
+        );
+
+        if (dto.guests > totalCapacity) {
+          throw new BadRequestException(
+            'Selected rooms cannot accommodate all guests',
+          );
+        }
+
+       const bookingRoomIds = rooms.map((room) => room._id);
+
+const roomNights = await this.roomNightModel
+  .find({
+    roomId: { $in: bookingRoomIds },
+    date: { $gte: checkIn, $lt: checkOut },
+  })
+  .sort({ date: 1 })
+  .session(session)
+  .exec();
+        const expectedNightCount =
+          rooms.length * requiredDates.length;
+
+
+        if (roomNights.length !== expectedNightCount) {
+          throw new ConflictException(
+            'Availability is missing for one or more selected rooms or dates',
+          );
+        }
+
+        const now = new Date();
+
+        const bookedRooms = rooms.map((room) => {
+          const nights = roomNights
+            .filter(
+              (night) =>
+                night.roomId.toString() ===
+                room._id.toString(),
+            )
+            .sort(
+              (a, b) =>
+                a.date.getTime() - b.date.getTime(),
+            );
+
+          if (nights.length !== requiredDates.length) {
+            throw new ConflictException(
+              `Availability is incomplete for room ${room.roomNumber}`,
+            );
+          }
+
+          for (let i = 0; i < requiredDates.length; i++) {
+            if (
+              nights[i].date.getTime() !==
+              requiredDates[i].getTime()
+            ) {
+              throw new ConflictException(
+                `Availability is incomplete for room ${room.roomNumber}`,
+              );
+            }
+
+            const available =
+              nights[i].status === RoomNightStatus.AVAILABLE;
+
+            const nightHoldExpiresAt =
+              nights[i].holdExpiresAt;
+
+            const expiredHold =
+              nights[i].status === RoomNightStatus.HELD &&
+              nightHoldExpiresAt instanceof Date &&
+              nightHoldExpiresAt.getTime() <= now.getTime();
+
+            if (!available && !expiredHold) {
+              throw new ConflictException(
+                `Room ${room.roomNumber} is unavailable on ${requiredDates[i].toISOString().slice(0, 10)}`,
+              );
+            }
+          }
+
+          const nightlyPrices = nights.map(
+            (night) =>
+              night.pricePerNight ?? room.pricePerNight,
+          );
+
+          return {
+            roomId: room._id,
+            roomNumber: room.roomNumber,
+            nightlyPrices,
+            totalPrice: nightlyPrices.reduce(
+              (total, price) => total + price,
+              0,
+            ),
+          };
+        });
+
+        const totalPrice = bookedRooms.reduce(
+          (total, room) => total + room.totalPrice,
+          0,
+        );
+
+        const booking = new this.hotelBookingModel({
+          userId,
+          hotelId: hotel._id,
+          rooms: bookedRooms,
+          checkIn,
+          checkOut,
+          guests: dto.guests,
+          totalPrice,
+          bookingStatus:
+            HotelBookingStatus.PENDING_PAYMENT,
+          paymentStatus: HotelPaymentStatus.PENDING,
+          holdExpiresAt: bookingHoldExpiresAt,
+        });
+
+        await booking.save({ session });
+
+        const nightIds = roomNights.map(
+          (night) => night._id,
+        );
+
+        const holdResult = await this.roomNightModel.updateMany(
+          {
+            _id: { $in: nightIds },
+            $or: [
+              { status: RoomNightStatus.AVAILABLE },
+              {
+                status: RoomNightStatus.HELD,
+                holdExpiresAt: { $lte: now },
+              },
+            ],
+          },
+          {
+            $set: {
+              status: RoomNightStatus.HELD,
+              holdBookingId: booking._id,
+              holdExpiresAt: bookingHoldExpiresAt,
+            },
+          },
+          { session },
+        );
+
+        if (holdResult.modifiedCount !== expectedNightCount) {
+          throw new ConflictException(
+            'One or more rooms were reserved by another customer. Please try again.',
+          );
+        }
+
+        createdBooking = booking;
+      });
+
+      return {
+        message:
+          'Hotel booking created successfully. Payment is pending.',
+        booking: createdBooking,
+      };
+    } finally {
+      await session.endSession();
+    }
+  }
+async getUserBookings(userId: string) {
+  const bookings = await this.hotelBookingModel
+    .find({ userId })
+    .sort({ createdAt: -1 })
+    .exec();
+
+  return {
+    totalBookings: bookings.length,
+    bookings,
+  };
+}
+async getBookingById(bookingId: string, userId: string) {
+  const booking = await this.hotelBookingModel
+    .findOne({
+      _id: bookingId,
+      userId,
+    })
+    .exec();
+
+  if (!booking) {
+    throw new NotFoundException('Hotel booking not found');
+  }
+
+  return booking;
+}
+
+
+async confirm(bookingId: string) {
+  const session = await this.connection.startSession();
+
+  try {
+    let confirmedBooking: HotelBookingDocument | null = null;
+
+    await session.withTransaction(async () => {
+      const booking = await this.hotelBookingModel
+        .findById(bookingId)
+        .session(session)
+        .exec();
+
+      if (!booking) {
+        throw new NotFoundException('Hotel booking not found');
+      }
+
+      if (booking.bookingStatus !== HotelBookingStatus.PENDING_PAYMENT) {
+        throw new ConflictException(
+          'Only pending payment bookings can be confirmed',
+        );
+      }
+
+      const now = new Date();
+
+      if (
+        !booking.holdExpiresAt ||
+        booking.holdExpiresAt.getTime() <= now.getTime()
+      ) {
+        throw new ConflictException(
+          'Booking payment hold has expired',
+        );
+      }
+
+      const expectedNightCount = booking.rooms.reduce(
+        (total, room) => total + room.nightlyPrices.length,
+        0,
+      );
+
+      const heldNights = await this.roomNightModel
+        .find({
+          holdBookingId: booking._id,
+          status: RoomNightStatus.HELD,
+          holdExpiresAt: { $gt: now },
+        })
+        .session(session)
+        .exec();
+
+      if (heldNights.length !== expectedNightCount) {
+        throw new ConflictException(
+          'Some held rooms are missing or their holds have expired',
+        );
+      }
+
+      const result = await this.roomNightModel.updateMany(
+        {
+          holdBookingId: booking._id,
+          status: RoomNightStatus.HELD,
+          holdExpiresAt: { $gt: now },
+        },
+        {
+          $set: { status: RoomNightStatus.BOOKED },
+          $unset: {
+            holdBookingId: 1,
+            holdExpiresAt: 1,
+          },
+        },
+        { session },
+      );
+
+      if (result.modifiedCount !== expectedNightCount) {
+        throw new ConflictException(
+          'Could not confirm all reserved room nights',
+        );
+      }
+
+      booking.bookingStatus = HotelBookingStatus.CONFIRMED;
+      booking.paymentStatus = HotelPaymentStatus.PAID;
+
+      await booking.save({ session });
+
+      confirmedBooking = booking;
+    });
+
+    return {
+      message: 'Hotel booking confirmed successfully',
+      booking: confirmedBooking,
+    };
+  } finally {
+    await session.endSession();
+  }
+}
+
+
+async cancelBooking(bookingId: string, userId: string) {
+  const booking = await this.hotelBookingModel.findOne({
+    _id: bookingId,
+    userId,
+  }).exec();
+
+  if (!booking) {
+    throw new NotFoundException('Hotel booking not found');
+  }
+
+  if (booking.bookingStatus === HotelBookingStatus.CANCELLED) {
+    throw new ConflictException('Booking is already cancelled');
+  }
+
+  if (booking.bookingStatus !== HotelBookingStatus.PENDING_PAYMENT) {
+    throw new ConflictException(
+      'Only pending payment bookings can be cancelled using this endpoint',
+    );
+  }
+
+  const session = await this.connection.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      await this.roomNightModel.updateMany(
+        {
+          holdBookingId: booking._id,
+          status: RoomNightStatus.HELD,
+        },
+        {
+          $set: { status: RoomNightStatus.AVAILABLE },
+          $unset: {
+            holdBookingId: 1,
+            holdExpiresAt: 1,
+          },
+        },
+        { session },
+      );
+
+      booking.bookingStatus = HotelBookingStatus.CANCELLED;
+      booking.paymentStatus = HotelPaymentStatus.FAILED;
+
+      await booking.save({ session });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return {
+    message: 'Hotel booking cancelled successfully',
+    booking,
+  };
+}
+@Cron(CronExpression.EVERY_30_SECONDS)
+async releaseExpiredHolds() {
+  const now = new Date();
+
+  const expiredBookings = await this.hotelBookingModel
+    .find({
+      bookingStatus: HotelBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: { $lte: now },
+    })
+    .select('_id')
+    .exec();
+
+  for (const candidate of expiredBookings) {
+    const session = await this.connection.startSession();
+
+    try {
+      await session.withTransaction(async () => {
+        // Check again in case payment was completed meanwhile.
+        const booking = await this.hotelBookingModel
+          .findOne({
+            _id: candidate._id,
+            bookingStatus: HotelBookingStatus.PENDING_PAYMENT,
+            holdExpiresAt: { $lte: new Date() },
+          })
+          .session(session)
+          .exec();
+
+        if (!booking) return;
+
+        // Release the rooms held by this expired booking.
+        await this.roomNightModel.updateMany(
+          {
+            holdBookingId: booking._id,
+            status: RoomNightStatus.HELD,
+            holdExpiresAt: { $lte: new Date() },
+          },
+          {
+            $set: { status: RoomNightStatus.AVAILABLE },
+            $unset: {
+              holdBookingId: 1,
+              holdExpiresAt: 1,
+            },
+          },
+          { session },
+        );
+
+        // Mark the booking as expired.
+        booking.bookingStatus = HotelBookingStatus.EXPIRED;
+        booking.paymentStatus = HotelPaymentStatus.FAILED;
+
+        await booking.save({ session });
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+}
+
+

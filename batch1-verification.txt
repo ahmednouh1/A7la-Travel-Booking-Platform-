@@ -1,0 +1,268 @@
+
+========== backend/src/common/current-user.decorator.ts ==========
+import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import { AuthUser } from './auth-user.interface';
+
+export const CurrentUser = createParamDecorator(
+  (data: keyof AuthUser | undefined, ctx: ExecutionContext) => {
+    const request = ctx.switchToHttp().getRequest();
+    const user = request.user as AuthUser | undefined;
+    return data ? user?.[data] : user;
+  },
+);
+
+========== backend/src/common/roles.guard.ts ==========
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from './roles.decorator';
+import { Role } from './role.enum';
+import { AuthUser } from './auth-user.interface';
+
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (!requiredRoles || requiredRoles.length === 0) {
+      return true;
+    }
+
+    const user = context.switchToHttp().getRequest().user as AuthUser | undefined;
+
+    if (!user || !requiredRoles.includes(user.role)) {
+      throw new ForbiddenException('You do not have permission to access this resource');
+    }
+
+    return true;
+  }
+}
+
+========== backend/src/auth/admin-users.controller.ts ==========
+import { Body, Controller, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthService } from './auth.service';
+import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { AUTH_COOKIE } from './auth.constants';
+import { RolesGuard } from '../common/roles.guard';
+import { Roles } from '../common/roles.decorator';
+import { Role } from '../common/role.enum';
+
+@ApiTags('Admin')
+@ApiCookieAuth(AUTH_COOKIE)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
+@Controller('admin/users')
+export class AdminUsersController {
+  constructor(private auth: AuthService) {}
+
+  @Post(':id/reset-password')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Admin resets a user password (ACC-07a)' })
+  resetPassword(@Param('id') id: string, @Body() dto: AdminResetPasswordDto) {
+    return this.auth.adminResetPassword(id, dto);
+  }
+}
+
+========== backend/src/audit-logs/schemas/audit-log.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export type AuditLogDocument = HydratedDocument<AuditLog>;
+
+@Schema({ timestamps: { createdAt: true, updatedAt: false } })
+export class AuditLog {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  actorId: Types.ObjectId;
+
+  @Prop({ required: true, index: true })
+  action: string;
+
+  @Prop({ required: true, index: true })
+  targetType: string;
+
+  @Prop({ type: String })
+  targetId?: string;
+
+  @Prop({ type: Object })
+  details?: Record<string, unknown>;
+
+  createdAt: Date;
+}
+
+export const AuditLogSchema = SchemaFactory.createForClass(AuditLog);
+
+========== backend/src/users/users.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { User, UserSchema } from './schemas/user.schema';
+import { UsersService } from './users.service';
+import { UsersController } from './users.controller';
+
+@Module({
+  imports: [MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
+  controllers: [UsersController],
+  providers: [UsersService],
+  exports: [UsersService, MongooseModule],
+})
+export class UsersModule {}
+
+========== backend/src/main.ts ==========
+import { NestFactory } from '@nestjs/core';
+import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { ValidationPipe } from '@nestjs/common';
+import{DocumentBuilder, SwaggerModule} from '@nestjs/swagger';
+import  cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.setGlobalPrefix('api');
+  app.use(helmet());
+  app.use(cookieParser());
+
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  }));
+
+app.enableCors({
+  origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+  credentials: true,
+});
+
+const config = new DocumentBuilder()
+  .setTitle('Travel API')
+  .setDescription('Travel API documentation')
+  .setVersion('1.0')
+  .addBearerAuth()
+  .addCookieAuth('access_token')
+  .build();
+SwaggerModule.setup(
+  'api/docs',
+  app,
+  SwaggerModule.createDocument(app, config),
+);
+await app.listen(process.env.PORT ?? 3001);
+}
+bootstrap();
+  
+
+
+
+========== backend/package.json ==========
+{
+  "name": "backend",
+  "version": "0.0.1",
+  "description": "",
+  "author": "",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "nest build",
+    "seed:admin": "nest build && node dist/seed/seed-admin.js",
+    "deploy": "nest deploy",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "start": "nest start",
+    "start:dev": "nest start --watch",
+    "start:debug": "nest start --debug --watch",
+    "start:prod": "node dist/main",
+    "lint": "oxlint --type-aware src/ test/",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
+    "test:watch": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --watch",
+    "test:cov": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage",
+    "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
+    "test:e2e": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
+    "seed:reference-data": "nest build && node dist/seed/seed-reference-data.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.0.1",
+    "@nestjs/config": "^12.1.0",
+    "@nestjs/core": "^12.0.1",
+    "@nestjs/jwt": "^12.0.4",
+    "@nestjs/mongoose": "^12.0.0",
+    "@nestjs/passport": "^12.0.1",
+    "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/schedule": "^12.0.2",
+    "@nestjs/swagger": "^12.1.0",
+    "@nestjs/throttler": "^6.7.1",
+    "bcryptjs": "^3.0.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "cookie-parser": "^1.4.7",
+    "helmet": "^8.3.0",
+    "mongoose": "^9.11.4",
+    "multer": "^2.5.0",
+    "passport": "^0.7.0",
+    "passport-jwt": "^4.0.1",
+    "pdfkit": "^0.20.2",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "stripe": "^23.1.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.0",
+    "@nestjs/mau": "^0.2.6",
+    "@nestjs/schematics": "^12.0.0",
+    "@nestjs/testing": "^12.0.1",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.0",
+    "@types/jest": "^30.0.0",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^24.0.0",
+    "@types/passport-jwt": "^4.0.1",
+    "@types/pdfkit": "^0.17.7",
+    "@types/supertest": "^7.0.0",
+    "jest": "^30.0.0",
+    "oxlint": "^1.58.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "prettier": "^3.4.2",
+    "source-map-support": "^0.5.21",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.4.0",
+    "ts-loader": "^9.5.2",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^6.0.2"
+  }
+}
+
+========== backend/tsconfig.json ==========
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolvePackageJsonExports": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2023",
+    "types": ["node", "jest"],
+    "sourceMap": true,
+    "outDir": "./dist",
+    "rootDir": ".",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictPropertyInitialization": false
+  }
+}

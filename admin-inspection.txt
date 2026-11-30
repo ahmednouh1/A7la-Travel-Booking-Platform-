@@ -1,0 +1,1196 @@
+﻿
+========== backend/src/audit-logs/audit-logs.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditLog, AuditLogSchema } from './schemas/audit-log.schema';
+import { AuditLogsService } from './audit-logs.service';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: AuditLog.name, schema: AuditLogSchema }]),
+  ],
+  providers: [AuditLogsService],
+  exports: [AuditLogsService],
+})
+export class AuditLogsModule {}
+
+========== backend/src/audit-logs/audit-logs.controller.ts ==========
+
+========== backend/src/audit-logs/audit-logs.service.ts ==========
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { AuditLog, AuditLogDocument } from './schemas/audit-log.schema';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+
+@Injectable()
+export class AuditLogsService {
+  private readonly logger = new Logger(AuditLogsService.name);
+
+  constructor(
+    @InjectModel(AuditLog.name)
+    private readonly auditLogModel: Model<AuditLogDocument>,
+  ) {}
+
+  async log(
+  actorId: string,
+  action: string,
+  targetType: string,
+  targetId?: string,
+  details?: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await this.auditLogModel.create({
+      actorId: new Types.ObjectId(actorId),
+      action,
+      targetType,
+      targetId,
+      details,
+    });
+  } catch (err) {
+    this.logger.error(
+      `Failed to write audit log: ${action}`,
+      err instanceof Error ? err.stack : String(err),
+    );
+  }
+}
+
+  async findAll(query: PaginationQueryDto) {
+    const { page, limit, sort } = query;
+    const skip = (page - 1) * limit;
+
+    const sortField = sort ? sort.replace(/^-/, '') : 'createdAt';
+    const sortDir = sort ? (sort.startsWith('-') ? -1 : 1) : -1;
+
+    const [items, total] = await Promise.all([
+      this.auditLogModel
+        .find()
+        .sort({ [sortField]: sortDir })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      this.auditLogModel.countDocuments(),
+    ]);
+
+    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+}
+
+========== backend/src/users/users.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { User, UserSchema } from './schemas/user.schema';
+import { UsersService } from './users.service';
+import { UsersController } from './users.controller';
+
+@Module({
+  imports: [MongooseModule.forFeature([{ name: User.name, schema: UserSchema }])],
+  controllers: [UsersController],
+  providers: [UsersService],
+  exports: [UsersService, MongooseModule],
+})
+export class UsersModule {}
+
+========== backend/src/users/users.service.ts ==========
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { User, UserDocument, UserStatus } from './schemas/user.schema';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+
+@Injectable()
+export class UsersService {
+  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
+
+  findById(id: string) {
+    return this.userModel.findById(id);
+  }
+
+  findByIdWithPassword(id: string) {
+    return this.userModel.findById(id).select('+passwordHash');
+  }
+
+  findByEmailWithPassword(email: string) {
+    return this.userModel.findOne({ email: email.toLowerCase() }).select('+passwordHash');
+  }
+
+  existsByEmail(email: string) {
+    return this.userModel.exists({ email: email.toLowerCase() });
+  }
+
+  create(data: Partial<User>) {
+    return this.userModel.create(data);
+  }
+
+  updateProfile(id: string, data: UpdateProfileDto) {
+    return this.userModel.findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true });
+  }
+
+  deactivate(id: string) {
+    return this.userModel.findByIdAndUpdate(
+      id,
+      { $set: { status: UserStatus.DEACTIVATED } },
+      { new: true },
+    );
+  }
+}
+
+========== backend/src/flights/flights.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FlightsController } from './flights.controller';
+import { FlightsService } from './flights.service';
+import { Airline, AirlineSchema } from './schemas/airline.schema';
+import { Flight, FlightSchema } from './schemas/flight.schema';
+import { Airport, AirportSchema, City, CitySchema, Country, CountrySchema, Attraction, AttractionSchema } from './schemas/reference-data.schema';
+
+@Module({
+  imports: [MongooseModule.forFeature([
+    { name: Airline.name, schema: AirlineSchema },
+    { name: Flight.name, schema: FlightSchema },
+    { name: Country.name, schema: CountrySchema },
+    { name: City.name, schema: CitySchema },
+    { name: Airport.name, schema: AirportSchema },
+    { name: Attraction.name, schema: AttractionSchema },
+  ])],
+  controllers: [FlightsController],
+  providers: [FlightsService],
+  exports: [FlightsService, MongooseModule],
+})
+export class FlightsModule {}
+
+========== backend/src/flights/schemas/airline.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type AirlineDocument = HydratedDocument<Airline>;
+
+@Schema({ timestamps: true })
+export class Airline {
+  @Prop({ required: true, trim: true }) name: string;
+  @Prop({ required: true, unique: true, uppercase: true, trim: true, index: true }) code: string;
+  @Prop({ trim: true }) country?: string;
+  @Prop({ trim: true }) description?: string;
+  @Prop({ trim: true }) logoUrl?: string;
+  @Prop({ type: Object, default: { checkedBaggageKg: 0, cabinBaggageKg: 0, extraBaggagePrice: 0 } })
+  baggagePolicy: Record<string, unknown>;
+  @Prop({ type: Object, default: { refundable: false, deadlineHours: 0, fee: 0 } })
+  cancellationPolicy: Record<string, unknown>;
+  @Prop({ default: true, index: true }) isActive: boolean;
+}
+export const AirlineSchema = SchemaFactory.createForClass(Airline);
+
+========== backend/src/hotels/hotels.module.ts ==========
+
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+
+import { Hotel, HotelSchema } from './schemas/hotel.schema';
+import { Room, RoomSchema } from './schemas/room.schema';
+import {
+  RoomNight,
+  RoomNightSchema,
+} from './schemas/room-night.schema';
+import {
+  HotelPolicy,
+  HotelPolicySchema,
+} from './schemas/hotel-policy.schema';
+import {
+  HotelBooking,
+  HotelBookingSchema,
+} from './schemas/hotel-booking.schema';
+
+import { HotelsService } from './hotels.service';
+import { HotelsController } from './hotels.controller';
+import { HotelBookingsController } from './hotel-bookings.controller';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: Hotel.name, schema: HotelSchema },
+      { name: Room.name, schema: RoomSchema },
+      { name: RoomNight.name, schema: RoomNightSchema },
+      { name: HotelPolicy.name, schema: HotelPolicySchema },
+      { name: HotelBooking.name, schema: HotelBookingSchema },
+    ]),
+  ],
+  controllers: [HotelsController, HotelBookingsController],
+  providers: [HotelsService],
+  exports: [HotelsService],
+})
+export class HotelsModule {}
+
+========== backend/src/hotels/schemas/hotel.schema.ts ==========
+
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export enum HotelStatus {
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+}
+
+export type HotelDocument = HydratedDocument<Hotel>;
+
+@Schema({ timestamps: true })
+export class Hotel {
+  @Prop({ required: true, trim: true })
+  name: string;
+
+  @Prop({ required: true, trim: true })
+  description: string;
+
+  @Prop({ required: true, trim: true })
+  city: string;
+
+  @Prop({ required: true, trim: true })
+  address: string;
+
+  @Prop({ type: [String], default: [] })
+  amenities: string[];
+
+  @Prop({ type: Types.ObjectId, required: true, ref: 'User' })
+  ownerId: Types.ObjectId;
+
+  @Prop({ type: String, enum: HotelStatus, default: HotelStatus.ACTIVE })
+  status: HotelStatus;
+}
+
+export const HotelSchema = SchemaFactory.createForClass(Hotel);
+
+========== backend/src/hotels/schemas/hotel-booking.schema.ts ==========
+
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export enum HotelBookingStatus {
+  PENDING_PAYMENT = 'PENDING_PAYMENT',
+  CONFIRMED = 'CONFIRMED',
+  CANCELLED = 'CANCELLED',
+  FAILED = 'FAILED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum HotelPaymentStatus {
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+}
+
+export type HotelBookingDocument =
+  HydratedDocument<HotelBooking>;
+
+@Schema({ _id: false })
+export class BookedRoom {
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'Room',
+  })
+  roomId: Types.ObjectId;
+
+  @Prop({ required: true })
+  roomNumber: string;
+
+  @Prop({
+    type: [Number],
+    required: true,
+  })
+  nightlyPrices: number[];
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 0,
+  })
+  totalPrice: number;
+}
+
+export const BookedRoomSchema =
+  SchemaFactory.createForClass(BookedRoom);
+
+@Schema({ timestamps: true })
+export class HotelBooking {
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'User',
+  })
+  userId: Types.ObjectId;
+
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'Hotel',
+  })
+  hotelId: Types.ObjectId;
+
+  @Prop({
+    type: [BookedRoomSchema],
+    required: true,
+    validate: {
+      validator: (rooms: BookedRoom[]) => rooms.length > 0,
+      message: 'A booking must contain at least one room',
+    },
+  })
+  rooms: BookedRoom[];
+
+  @Prop({
+    type: Date,
+    required: true,
+  })
+  checkIn: Date;
+
+  @Prop({
+    type: Date,
+    required: true,
+  })
+  checkOut: Date;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 1,
+  })
+  guests: number;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 0,
+  })
+  totalPrice: number;
+
+  @Prop({
+    type: String,
+    enum: HotelBookingStatus,
+    default: HotelBookingStatus.PENDING_PAYMENT,
+  })
+  bookingStatus: HotelBookingStatus;
+
+  @Prop({
+    type: String,
+    enum: HotelPaymentStatus,
+    default: HotelPaymentStatus.PENDING,
+  })
+  paymentStatus: HotelPaymentStatus;
+
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Payment',
+    required: false,
+  })
+  paymentId?: Types.ObjectId;
+
+
+  @Prop({ type: Date, required: false })
+  holdExpiresAt?: Date;
+
+
+  @Prop({
+    type: Date,
+    required: false,
+  })
+  cancelledAt?: Date;
+
+  @Prop({
+    type: String,
+    required: false,
+  })
+  cancellationReason?: string;
+}
+
+export const HotelBookingSchema =
+  SchemaFactory.createForClass(HotelBooking);
+
+========== backend/src/reports/reports.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { ReportsController } from './reports.controller';
+import { ReportsService } from './reports.service';
+import { Report, ReportSchema } from './schemas/report.schema';
+
+@Module({
+  imports: [MongooseModule.forFeature([{ name: Report.name, schema: ReportSchema }])],
+  controllers: [ReportsController],
+  providers: [ReportsService],
+  exports: [ReportsService, MongooseModule], // Ali can @InjectModel(Report.name) for GEN-10
+})
+export class ReportsModule {}
+
+========== backend/src/reports/reports.service.ts ==========
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model, Types } from 'mongoose';
+import { CreateReportDto } from './dto/create-report.dto';
+import { Report, ReportDocument, ReportTargetType } from './schemas/report.schema';
+
+// Model names registered by each module (Blog: Post/Comment, Kero: Review, Ahmed: Itinerary)
+const TARGET_MODELS: Record<ReportTargetType, string> = {
+  POST: 'Post',
+  COMMENT: 'Comment',
+  REVIEW: 'Review',
+  ITINERARY: 'Itinerary',
+};
+
+@Injectable()
+export class ReportsService {
+  constructor(
+    @InjectModel(Report.name) private readonly reportModel: Model<ReportDocument>,
+    @InjectConnection() private readonly connection: Connection,
+  ) {}
+
+  // GEN-09: report content with a reason, at most once per item
+  async create(reporterId: string, dto: CreateReportDto) {
+    await this.ensureTargetExists(dto.targetType, dto.targetId);
+
+    try {
+      const report = await this.reportModel.create({
+        reporterId: new Types.ObjectId(reporterId),
+        targetType: dto.targetType,
+        targetId: new Types.ObjectId(dto.targetId),
+        reason: dto.reason,
+      });
+      return report.toObject();
+    } catch (err) {
+      if ((err as { code?: number }).code === 11000) {
+        throw new ConflictException('You have already reported this item (GEN-09)');
+      }
+      throw err;
+    }
+  }
+
+  // Look the target up through the shared connection, so this module doesn't import Blog, Reviews or Itineraries
+  private async ensureTargetExists(type: ReportTargetType, id: string) {
+    const model = this.connection.models[TARGET_MODELS[type]];
+    const exists = model ? await model.exists({ _id: id }) : null;
+    if (!exists) {
+      throw new NotFoundException(`${type.toLowerCase()} not found`);
+    }
+  }
+}
+
+========== backend/src/reports/schemas/report.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+// GEN-09: a post, comment, review or itinerary can be reported
+export enum ReportTargetType {
+  POST = 'POST',
+  COMMENT = 'COMMENT',
+  REVIEW = 'REVIEW',
+  ITINERARY = 'ITINERARY',
+}
+
+// GEN-10 (Ali): admin dismisses or takes action
+export enum ReportStatus {
+  OPEN = 'OPEN',
+  DISMISSED = 'DISMISSED',
+  ACTION_TAKEN = 'ACTION_TAKEN',
+}
+
+export type ReportDocument = HydratedDocument<Report>;
+
+@Schema({ timestamps: true })
+export class Report {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  reporterId: Types.ObjectId;
+
+  @Prop({ type: String, enum: ReportTargetType, required: true })
+  targetType: ReportTargetType;
+
+  @Prop({ type: Types.ObjectId, required: true })
+  targetId: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, maxlength: 500 })
+  reason: string;
+
+  @Prop({ type: String, enum: ReportStatus, default: ReportStatus.OPEN, index: true })
+  status: ReportStatus;
+}
+
+export const ReportSchema = SchemaFactory.createForClass(Report);
+
+// GEN-09: "at most once per item". The database itself refuses duplicates.
+ReportSchema.index({ reporterId: 1, targetType: 1, targetId: 1 }, { unique: true });
+
+========== backend/src/blog/blog.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { UploadsModule } from '../uploads/uploads.module';
+import { UsersModule } from '../users/users.module';
+import { Post, PostSchema } from './schemas/post.schema';
+import { Comment, CommentSchema } from './schemas/comment.schema';
+import { Like, LikeSchema } from './schemas/like.schema';
+import { PostsService } from './posts.service';
+import { LikesService } from './likes.service';
+import { CommentsService } from './comments.service';
+import { BlogModerationService } from './blog-moderation.service';
+import { PostsController } from './posts.controller';
+import { CommentsController } from './comments.controller';
+import { TagsController } from './tags.controller';
+import { AuthorsController } from './authors.controller';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: Post.name, schema: PostSchema },
+      { name: Comment.name, schema: CommentSchema },
+      { name: Like.name, schema: LikeSchema },
+    ]),
+    UploadsModule, // BLG-10 post images
+    UsersModule,   // author names (BLG-09 search, BLG-12 author page)
+  ],
+  controllers: [PostsController, CommentsController, TagsController, AuthorsController],
+  providers: [PostsService, LikesService, CommentsService, BlogModerationService],
+  exports: [BlogModerationService], // Ali: hide/delete posts and comments (GEN-10)
+})
+export class BlogModule {}
+
+========== backend/src/blog/posts.service.ts ==========
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model, Types } from 'mongoose';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+import type { AuthUser } from '../common/auth-user.interface';
+import { User, UserDocument, UserStatus } from '../users/schemas/user.schema';
+import { UploadService } from '../uploads/upload.service';
+import { MAX_IMAGES_PER_ITEM } from '../uploads/upload.constants';
+import { CreatePostDto } from './dto/create-post.dto';
+import { UpdatePostDto } from './dto/update-post.dto';
+import { SearchPostsDto } from './dto/search-posts.dto';
+import { AuthorInfo, PostWithAuthor, toPostResponse, toPostSummary } from './post.mapper';
+import { Comment, CommentDocument } from './schemas/comment.schema';
+import { Like, LikeDocument } from './schemas/like.schema';
+import { Post, PostDocument, PostStatus } from './schemas/post.schema';
+
+const AUTHOR_FIELDS = 'firstName lastName status createdAt';
+
+// Makes user input safe inside a RegExp: "a.*b" is searched literally, not as a pattern
+const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+@Injectable()
+export class PostsService {
+  constructor(
+    @InjectModel(Post.name) private readonly postModel: Model<PostDocument>,
+    @InjectModel(Comment.name) private readonly commentModel: Model<CommentDocument>,
+    @InjectModel(Like.name) private readonly likeModel: Model<LikeDocument>,
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+    @InjectConnection() private readonly connection: Connection,
+    private readonly uploadService: UploadService,
+  ) {}
+
+  // ---------------------------------------------------------------
+  // BLG-01: create as Draft (default) or Published
+  // ---------------------------------------------------------------
+  async create(authorId: string, dto: CreatePostDto) {
+    const status = dto.status ?? PostStatus.DRAFT;
+    const post = await this.postModel.create({
+      authorId: new Types.ObjectId(authorId),
+      title: dto.title,
+      body: dto.body,
+      tags: dto.tags ?? [],
+      status,
+      publishedAt: status === PostStatus.PUBLISHED ? new Date() : null,
+    });
+    return this.getResponse(post.id);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-02: one post. Drafts / hidden / deactivated-author posts only for author or admin.
+  // ---------------------------------------------------------------
+  async findOne(id: string, viewer: AuthUser | null) {
+    const post = await this.findWithAuthor(id);
+    if (!post || (!this.isPublic(post) && !this.isAuthorOrAdmin(post, viewer))) {
+      throw new NotFoundException('Post not found'); // 404, not 403: don't reveal that a draft exists
+    }
+    return toPostResponse(post);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-03: my posts, including drafts, newest first
+  // ---------------------------------------------------------------
+  findMine(userId: string, query: PaginationQueryDto) {
+    return this.paginate({ authorId: new Types.ObjectId(userId) }, { createdAt: -1 }, query);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-02 + BLG-09: public list, optional keyword + tag, ordered by interaction score
+  // ---------------------------------------------------------------
+  async search(dto: SearchPostsDto) {
+    const filter: Record<string, unknown> = await this.publicFilter();
+
+    if (dto.tag) {
+      filter.tags = dto.tag;
+    }
+
+    if (dto.q) {
+      const pattern = escapeRegex(dto.q);
+      const regex = new RegExp(pattern, 'i');
+
+      // Step 1: authors whose full name matches ("youssef tes" also matches)
+      const authorIds = await this.userModel
+        .find({
+          $expr: {
+            $regexMatch: {
+              input: { $concat: ['$firstName', ' ', '$lastName'] },
+              regex: pattern,
+              options: 'i',
+            },
+          },
+        })
+        .distinct('_id');
+
+      // Step 2: posts where title OR a tag OR the author matches
+      filter.$or = [{ title: regex }, { tags: regex }, { authorId: { $in: authorIds } }];
+    }
+
+    // BLG-09: likes + comments descending, newest first as tie-breaker
+    return this.paginate(filter, { score: -1, publishedAt: -1 }, dto);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-12: public author page
+  // ---------------------------------------------------------------
+  async getAuthorPage(authorId: string, query: PaginationQueryDto) {
+    const author = await this.userModel
+      .findById(authorId)
+      .select('firstName lastName status createdAt')
+      .lean<AuthorInfo>();
+
+    if (!author || author.status === UserStatus.DEACTIVATED) {
+      throw new NotFoundException('Author not found'); // ACC-12
+    }
+
+    const posts = await this.paginate(
+      { authorId: author._id, status: PostStatus.PUBLISHED, isHidden: false },
+      { publishedAt: -1 },
+      query,
+    );
+
+    return {
+      author: {
+        id: author._id.toString(),
+        name: `${author.firstName} ${author.lastName}`,
+        joinedAt: author.createdAt,
+      },
+      posts,
+      itineraries: [], // TODO: Ahmed's findPublicByOwner(authorId) once ITN is merged
+    };
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-04 + BLG-08: author edits title, body, tags, status
+  // ---------------------------------------------------------------
+  async update(id: string, userId: string, dto: UpdatePostDto) {
+    const post = await this.getOwnPost(id, userId);
+
+    if (dto.title !== undefined) post.title = dto.title;
+    if (dto.body !== undefined) post.body = dto.body;
+    if (dto.tags !== undefined) post.tags = dto.tags;
+    if (dto.status !== undefined) {
+      post.status = dto.status;
+      if (dto.status === PostStatus.PUBLISHED && !post.publishedAt) {
+        post.publishedAt = new Date(); // first time it is published
+      }
+    }
+
+    await post.save();
+    return this.getResponse(id);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-04: author deletes the post with its comments, likes and images
+  // ---------------------------------------------------------------
+  async remove(id: string, userId: string) {
+    const post = await this.getOwnPost(id, userId);
+    await this.deletePostAndChildren(post);
+    return { message: 'Post deleted' };
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-10 + GEN-08: author adds an image (JPG/PNG, max 5 MB, max 5 per post)
+  // ---------------------------------------------------------------
+  async addImage(id: string, userId: string, file: Express.Multer.File) {
+    const post = await this.getOwnPost(id, userId);
+    if (post.images.length >= MAX_IMAGES_PER_ITEM) {
+      throw new BadRequestException(`A post can have at most ${MAX_IMAGES_PER_ITEM} images (GEN-08)`);
+    }
+
+    const { url } = await this.uploadService.save(file); // validates type + size
+
+    // Only push if the 5th slot is still empty: safe even if two uploads arrive at the same time
+    const result = await this.postModel.updateOne(
+      { _id: post._id, [`images.${MAX_IMAGES_PER_ITEM - 1}`]: { $exists: false } },
+      { $push: { images: { url } } },
+    );
+
+    if (result.modifiedCount === 0) {
+      await this.uploadService.remove(url); // don't leave an orphan file
+      throw new BadRequestException(`A post can have at most ${MAX_IMAGES_PER_ITEM} images (GEN-08)`);
+    }
+
+    return this.getResponse(id);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-10: author removes an image
+  // ---------------------------------------------------------------
+  async removeImage(id: string, userId: string, imageId: string) {
+    const post = await this.getOwnPost(id, userId);
+    const image = post.images.id(imageId);
+    if (!image) throw new NotFoundException('Image not found');
+
+    await this.postModel.updateOne({ _id: post._id }, { $pull: { images: { _id: image._id } } });
+    await this.uploadService.remove(image.url); // after the database update succeeded
+
+    return this.getResponse(id);
+  }
+
+  // ---------------------------------------------------------------
+  // GEN-10: used by BlogModerationService (Ali's admin endpoints)
+  // ---------------------------------------------------------------
+  async setHidden(id: string, hidden: boolean) {
+    const result = await this.postModel.updateOne({ _id: id }, { isHidden: hidden });
+    if (result.matchedCount === 0) throw new NotFoundException('Post not found');
+  }
+
+  async deleteAsAdmin(id: string) {
+    const post = await this.postModel.findById(id);
+    if (!post) throw new NotFoundException('Post not found');
+    await this.deletePostAndChildren(post);
+  }
+
+  // ---------------------------------------------------------------
+  // Used by comments + likes: the post must be public (published, not hidden, author active)
+  // ---------------------------------------------------------------
+  async getPublicPostOrFail(id: string) {
+    const post = await this.findWithAuthor(id);
+    if (!post || !this.isPublic(post)) {
+      throw new NotFoundException('Post not found');
+    }
+    return post;
+  }
+
+  // Keeps likesCount, commentsCount and score (= likes + comments, BLG-09) in sync.
+  // $inc is atomic: two users liking at the same moment both get counted.
+  async changeCounters(postId: string | Types.ObjectId, likes: number, comments: number) {
+    await this.postModel.updateOne(
+      { _id: postId },
+      { $inc: { likesCount: likes, commentsCount: comments, score: likes + comments } },
+    );
+    const post = await this.postModel.findById(postId).select('likesCount commentsCount').lean();
+    return { likesCount: post?.likesCount ?? 0, commentsCount: post?.commentsCount ?? 0 };
+  }
+
+  // ===============================================================
+  // Helpers
+  // ===============================================================
+
+  // Shared pagination for every list (GEN-05). Same response shape as the rest of the team.
+  async paginate(
+    filter: Record<string, unknown>,
+    sort: Record<string, 1 | -1>,
+    query: PaginationQueryDto,
+  ) {
+    const { page, limit } = query;
+    const [posts, total] = await Promise.all([
+      this.postModel
+        .find(filter)
+        .sort(sort)
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate<{ authorId: AuthorInfo }>('authorId', AUTHOR_FIELDS)
+        .lean<PostWithAuthor[]>(),
+      this.postModel.countDocuments(filter),
+    ]);
+    return {
+      items: posts.map(toPostSummary),
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
+  }
+
+  // Published, not hidden, author not deactivated (ACC-12)
+  private async publicFilter(): Promise<Record<string, unknown>> {
+    const deactivatedIds = await this.userModel
+      .find({ status: UserStatus.DEACTIVATED })
+      .distinct('_id');
+
+    return {
+      status: PostStatus.PUBLISHED,
+      isHidden: false,
+      authorId: { $nin: deactivatedIds },
+    };
+  }
+
+  private findWithAuthor(id: string) {
+    return this.postModel
+      .findById(id)
+      .populate<{ authorId: AuthorInfo }>('authorId', AUTHOR_FIELDS)
+      .lean<PostWithAuthor>();
+  }
+
+  private async getResponse(id: string) {
+    const post = await this.findWithAuthor(id);
+    if (!post) throw new NotFoundException('Post not found');
+    return toPostResponse(post);
+  }
+
+  private isPublic(post: PostWithAuthor) {
+    return (
+      post.status === PostStatus.PUBLISHED &&
+      !post.isHidden &&
+      post.authorId?.status !== UserStatus.DEACTIVATED
+    );
+  }
+
+  private isAuthorOrAdmin(post: PostWithAuthor, viewer: AuthUser | null) {
+    if (!viewer) return false;
+    return viewer.role === Role.ADMIN || post.authorId?._id.toString() === viewer.userId;
+  }
+
+  private async getOwnPost(id: string, userId: string) {
+    const post = await this.postModel.findById(id);
+    if (!post) throw new NotFoundException('Post not found');
+    if (post.authorId.toString() !== userId) {
+      throw new ForbiddenException('You can only change your own posts (BLG-04, BLG-10)');
+    }
+    return post;
+  }
+
+  // One transaction: either everything is deleted or nothing is
+  private async deletePostAndChildren(post: PostDocument) {
+    const session = await this.connection.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await this.commentModel.deleteMany({ postId: post._id }, { session });
+        await this.likeModel.deleteMany({ postId: post._id }, { session });
+        await this.postModel.deleteOne({ _id: post._id }, { session });
+      });
+    } finally {
+      await session.endSession();
+    }
+    // Files can't be rolled back, so delete them only after the database succeeded
+    await Promise.all(post.images.map((img) => this.uploadService.remove(img.url)));
+  }
+}
+
+========== backend/src/blog/comments.service.ts ==========
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import type { AuthUser } from '../common/auth-user.interface';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+import { CommentWithAuthor, toCommentResponse } from './comment.mapper';
+import { CreateCommentDto } from './dto/create-comment.dto';
+import { UpdateCommentDto } from './dto/update-comment.dto';
+import { AuthorInfo } from './post.mapper';
+import { PostsService } from './posts.service';
+import { Comment, CommentDocument } from './schemas/comment.schema';
+
+const AUTHOR_FIELDS = 'firstName lastName status';
+
+@Injectable()
+export class CommentsService {
+  constructor(
+    @InjectModel(Comment.name) private readonly commentModel: Model<CommentDocument>,
+    private readonly postsService: PostsService,
+  ) {}
+
+  // BLG-05: comment on a published post
+  async create(postId: string, userId: string, dto: CreateCommentDto) {
+    await this.postsService.getPublicPostOrFail(postId);
+
+    const comment = await this.commentModel.create({
+      postId: new Types.ObjectId(postId),
+      authorId: new Types.ObjectId(userId),
+      body: dto.body,
+    });
+
+    await this.postsService.changeCounters(postId, 0, 1);
+    return this.getResponse(comment.id);
+  }
+
+  // BLG-02 / BLG-05: oldest first. Hidden comments only for their author or admin (GEN-10).
+  async findForPost(postId: string, viewer: AuthUser | null, query: PaginationQueryDto) {
+    const filter: Record<string, unknown> = { postId: new Types.ObjectId(postId) };
+
+    if (viewer?.role !== Role.ADMIN) {
+      const visible: Record<string, unknown>[] = [{ isHidden: false }];
+      if (viewer) visible.push({ authorId: new Types.ObjectId(viewer.userId) });
+      filter.$or = visible;
+    }
+
+    const { page, limit } = query;
+    const [comments, total] = await Promise.all([
+      this.commentModel
+        .find(filter)
+        .sort({ createdAt: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate<{ authorId: AuthorInfo }>('authorId', AUTHOR_FIELDS)
+        .lean<CommentWithAuthor[]>(),
+      this.commentModel.countDocuments(filter),
+    ]);
+
+    return {
+      items: comments.map(toCommentResponse),
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
+  }
+
+  // BLG-07: edit my comment
+  async update(id: string, userId: string, dto: UpdateCommentDto) {
+    const comment = await this.getOwnComment(id, userId);
+    comment.body = dto.body;
+    await comment.save();
+    return this.getResponse(id);
+  }
+
+  // BLG-07: delete my comment
+  async remove(id: string, userId: string) {
+    const comment = await this.getOwnComment(id, userId);
+    await this.deleteComment(comment);
+    return { message: 'Comment deleted' };
+  }
+
+  // GEN-10: used by BlogModerationService (Ali's admin endpoints)
+  async setHidden(id: string, hidden: boolean) {
+    const result = await this.commentModel.updateOne({ _id: id }, { isHidden: hidden });
+    if (result.matchedCount === 0) throw new NotFoundException('Comment not found');
+  }
+
+  async deleteAsAdmin(id: string) {
+    const comment = await this.commentModel.findById(id);
+    if (!comment) throw new NotFoundException('Comment not found');
+    await this.deleteComment(comment);
+  }
+
+  // ---------- helpers ----------
+
+  private async deleteComment(comment: CommentDocument) {
+    await this.commentModel.deleteOne({ _id: comment._id });
+    await this.postsService.changeCounters(comment.postId, 0, -1);
+  }
+
+  private async getOwnComment(id: string, userId: string) {
+    const comment = await this.commentModel.findById(id);
+    if (!comment) throw new NotFoundException('Comment not found');
+    if (comment.authorId.toString() !== userId) {
+      throw new ForbiddenException('You can only edit or delete your own comments (BLG-07)');
+    }
+    return comment;
+  }
+
+  private async getResponse(id: string) {
+    const comment = await this.commentModel
+      .findById(id)
+      .populate<{ authorId: AuthorInfo }>('authorId', AUTHOR_FIELDS)
+      .lean<CommentWithAuthor>();
+    if (!comment) throw new NotFoundException('Comment not found');
+    return toCommentResponse(comment);
+  }
+}
+
+========== backend/src/blog/schemas/post.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+import { POST_BODY_MAX_LENGTH, POST_TITLE_MAX_LENGTH } from '../blog.constants';
+
+export enum PostStatus {
+  DRAFT = 'DRAFT',
+  PUBLISHED = 'PUBLISHED',
+}
+
+// Embedded: at most 5 images, they belong only to this post (BLG-10, GEN-08)
+@Schema()
+export class PostImage {
+  @Prop({ required: true })
+  url: string;
+}
+export const PostImageSchema = SchemaFactory.createForClass(PostImage);
+
+export type PostDocument = HydratedDocument<Post>;
+
+@Schema({ timestamps: true })
+export class Post {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  authorId: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, maxlength: POST_TITLE_MAX_LENGTH })
+  title: string;
+
+  @Prop({ required: true, maxlength: POST_BODY_MAX_LENGTH })
+  body: string;
+
+  @Prop({ type: [String], default: [] }) // stored lowercase, BLG-08
+  tags: string[];
+
+  @Prop({ type: [PostImageSchema], default: [] })
+  images: Types.DocumentArray<PostImage>;
+
+  @Prop({ type: String, enum: PostStatus, default: PostStatus.DRAFT })
+  status: PostStatus;
+
+  @Prop({ type: Date, default: null }) // set the first time the post is published
+  publishedAt: Date | null;
+
+  @Prop({ default: 0 })
+  likesCount: number;
+
+  @Prop({ default: 0 })
+  commentsCount: number;
+
+  @Prop({ default: 0 }) // likes + comments, used to sort search results (BLG-09)
+  score: number;
+
+  @Prop({ default: false }) // GEN-10: hidden by admin, visible only to author + admins
+  isHidden: boolean;
+
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const PostSchema = SchemaFactory.createForClass(Post);
+
+PostSchema.index({ status: 1, isHidden: 1, score: -1, publishedAt: -1 }); // public list + search order
+PostSchema.index({ tags: 1 });                                            // BLG-08 tag pages
+PostSchema.index({ authorId: 1, createdAt: -1 });                         // my posts + author page
+
+========== backend/src/blog/schemas/comment.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+import { COMMENT_MAX_LENGTH } from '../blog.constants';
+
+export type CommentDocument = HydratedDocument<Comment>;
+
+@Schema({ timestamps: true })
+export class Comment {
+  @Prop({ type: Types.ObjectId, ref: 'Post', required: true })
+  postId: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  authorId: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, maxlength: COMMENT_MAX_LENGTH })
+  body: string;
+
+  @Prop({ default: false }) // GEN-10
+  isHidden: boolean;
+
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const CommentSchema = SchemaFactory.createForClass(Comment);
+
+CommentSchema.index({ postId: 1, createdAt: 1 }); // BLG-05: comments in chronological order
+
+========== backend/src/app.module.ts ==========
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { UsersModule } from './users/users.module';
+import { AuthModule } from './auth/auth.module';
+import { HotelsModule } from './hotels/hotels.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ReportsModule } from './reports/reports.module';
+import { UploadsModule } from './uploads/uploads.module';
+import { BlogModule } from './blog/blog.module';
+import { ItinerariesModule } from './itineraries/itineraries.module';
+
+@Module({
+  imports: [
+    ScheduleModule.forRoot(),
+    ConfigModule.forRoot({ isGlobal: true }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        uri: configService.getOrThrow<string>('MONGODB_URI'),
+      }),
+    }),
+    AuditLogsModule,
+    UsersModule,
+    AuthModule,
+    HotelsModule,
+    ReportsModule,
+    UploadsModule,
+    BlogModule,
+    ItinerariesModule,
+  ],
+  controllers: [AppController],
+  providers: [AppService],
+})
+export class AppModule {}
+
+========== backend/src/main.ts ==========
+import { NestFactory } from '@nestjs/core';
+import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { ValidationPipe } from '@nestjs/common';
+import{DocumentBuilder, SwaggerModule} from '@nestjs/swagger';
+import  cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.setGlobalPrefix('api');
+  app.use(helmet());
+  app.use(cookieParser());
+
+  app.useGlobalPipes(new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  }));
+
+app.enableCors({
+  origin: process.env.FRONTEND_URL ?? 'http://localhost:3000',
+  credentials: true,
+});
+
+const config = new DocumentBuilder()
+  .setTitle('Travel API')
+  .setDescription('Travel API documentation')
+  .setVersion('1.0')
+  .addBearerAuth()
+  .addCookieAuth('access_token')
+  .build();
+SwaggerModule.setup(
+  'api/docs',
+  app,
+  SwaggerModule.createDocument(app, config),
+);
+await app.listen(process.env.PORT ?? 3001);
+}
+bootstrap();
+  
+
+
+
+========== BOOKING/REVIEW SCHEMA SEARCH ==========
+
+========== CURRENT BRANCH ==========
+develop
+
+========== GIT STATUS ==========
+?? admin-inspection.txt

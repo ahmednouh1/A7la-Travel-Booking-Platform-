@@ -1,0 +1,5254 @@
+﻿PROVIDER STATUS — POST-REBASE SOURCE CONTEXT
+
+========== src/admin/admin-accounts.controller.spec.ts ==========
+import {
+  CanActivate,
+  ExecutionContext,
+  INestApplication,
+  UnauthorizedException,
+  ValidationPipe,
+} from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
+import request from 'supertest';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AuthUser } from '../common/auth-user.interface';
+import { Role } from '../common/role.enum';
+import { RolesGuard } from '../common/roles.guard';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminAccountsController } from './admin-accounts.controller';
+import { AdminService } from './admin.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+
+const ADMIN_ID = '507f1f77bcf86cd799439011';
+const TARGET_ID = '507f1f77bcf86cd799439012';
+const URL = '/api/admin/accounts';
+const mockAuditLogsService = {
+  log: jest.fn().mockResolvedValue(undefined),
+};
+
+type QueryMock = Record<string, jest.Mock>;
+
+const chain = (result: unknown): QueryMock => {
+  const c: QueryMock = {};
+  for (const m of ['select', 'sort', 'skip', 'limit', 'lean']) {
+    c[m] = jest.fn().mockReturnValue(c);
+  }
+  c.exec = jest.fn().mockResolvedValue(result);
+  return c;
+};
+
+const doc = (over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(TARGET_ID),
+  email: 'u@example.com',
+  firstName: 'U',
+  lastName: 'Ser',
+  role: Role.USER,
+  status: UserStatus.ACTIVE,
+  passwordHash: 'SECRET_HASH',
+  ...over,
+});
+
+interface TestRequest {
+  headers: Record<string, string | undefined>;
+  user?: AuthUser;
+}
+
+/** Stand-in for JwtAuthGuard: no header => 401, otherwise sets req.user from x-test-role. */
+const fakeJwtGuard: CanActivate = {
+  canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<TestRequest>();
+    const role = req.headers['x-test-role'];
+    if (!role) {
+      throw new UnauthorizedException();
+    }
+    req.user = { userId: ADMIN_ID, email: 'admin@example.com', role: role as Role };
+    return true;
+  },
+};
+
+describe('GET /api/admin/accounts (ACC-14)', () => {
+  let app: INestApplication;
+  const userModel = {
+    find: jest.fn(),
+    countDocuments: jest.fn(),
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AdminAccountsController],
+      providers: [
+        AdminService,
+        RolesGuard,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
+        { provide: AuditLogsService, useValue: mockAuditLogsService },
+        ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(fakeJwtGuard)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    // Same options as main.ts
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('authorization', () => {
+    it('401 without authentication', async () => {
+      await request(app.getHttpServer()).get(URL).expect(401);
+      expect(userModel.find).not.toHaveBeenCalled();
+    });
+
+    it.each([Role.USER, Role.AIRLINE_MOD, Role.HOTEL_MOD])('403 for %s', async (role) => {
+      await request(app.getHttpServer()).get(URL).set('x-test-role', role).expect(403);
+      expect(userModel.find).not.toHaveBeenCalled();
+      expect(userModel.countDocuments).not.toHaveBeenCalled();
+    });
+
+    it('200 for ADMIN', async () => {
+      userModel.find.mockReturnValue(chain([]));
+      userModel.countDocuments.mockReturnValue(chain(0));
+      await request(app.getHttpServer()).get(URL).set('x-test-role', Role.ADMIN).expect(200);
+    });
+  });
+
+  describe('listing', () => {
+    it('returns the pagination structure without passwordHash', async () => {
+      userModel.find.mockReturnValue(chain([doc()]));
+      userModel.countDocuments.mockReturnValue(chain(11));
+
+      const res = await request(app.getHttpServer())
+        .get(`${URL}?page=2&limit=5`)
+        .set('x-test-role', Role.ADMIN)
+        .expect(200);
+
+      expect(res.body).toMatchObject({ total: 11, page: 2, limit: 5, pages: 3 });
+      expect(res.body.items).toHaveLength(1);
+      expect(res.body.items[0].id).toBe(TARGET_ID);
+      expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+      expect(JSON.stringify(res.body)).not.toContain('SECRET_HASH');
+    });
+
+    it('uses DTO defaults (page 1, limit 10) when no query is given', async () => {
+      userModel.find.mockReturnValue(chain([]));
+      userModel.countDocuments.mockReturnValue(chain(0));
+
+      const res = await request(app.getHttpServer())
+        .get(URL)
+        .set('x-test-role', Role.ADMIN)
+        .expect(200);
+
+      expect(res.body).toMatchObject({ page: 1, limit: 10 });
+    });
+
+    it('accepts a supported sort', async () => {
+      const q = chain([]);
+      userModel.find.mockReturnValue(q);
+      userModel.countDocuments.mockReturnValue(chain(0));
+
+      await request(app.getHttpServer())
+        .get(`${URL}?sort=-email`)
+        .set('x-test-role', Role.ADMIN)
+        .expect(200);
+
+      expect(q.sort).toHaveBeenCalledWith({ email: -1, _id: -1 });
+    });
+
+    it('returns 400 for an unsupported sort field', async () => {
+      await request(app.getHttpServer())
+        .get(`${URL}?sort=passwordHash`)
+        .set('x-test-role', Role.ADMIN)
+        .expect(400);
+      expect(userModel.find).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 for limit above 100', async () => {
+      await request(app.getHttpServer())
+        .get(`${URL}?limit=1000`)
+        .set('x-test-role', Role.ADMIN)
+        .expect(400);
+      expect(userModel.find).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 for unsupported query parameters (no filters exist)', async () => {
+      await request(app.getHttpServer())
+        .get(`${URL}?role=ADMIN`)
+        .set('x-test-role', Role.ADMIN)
+        .expect(400);
+      expect(userModel.find).not.toHaveBeenCalled();
+    });
+  });
+});
+
+========== src/admin/admin-accounts.controller.ts ==========
+import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCookieAuth,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import type { AuthUser } from '../common/auth-user.interface';
+import { CurrentUser } from '../common/current-user.decorator';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+import { Roles } from '../common/roles.decorator';
+import { RolesGuard } from '../common/roles.guard';
+import { AdminService } from './admin.service';
+import {
+  AccountStatusChangeResponseDto,
+  PaginatedAdminAccountsDto,
+} from './dto/admin-account-response.dto';
+
+@ApiTags('Admin - Accounts')
+@ApiCookieAuth('access_token')
+@ApiUnauthorizedResponse({ description: 'Missing or invalid access_token cookie' })
+@ApiForbiddenResponse({ description: 'Administrator role required' })
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
+@Controller('admin/accounts')
+export class AdminAccountsController {
+  constructor(private readonly adminService: AdminService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'List accounts (ACC-14)',
+    description:
+      'Paginated list of all accounts. `sort` accepts `field`, `-field` or `field:asc|desc` ' +
+      'for createdAt, updatedAt, email, firstName, lastName, role, status. Default: newest first.',
+  })
+  @ApiOkResponse({ type: PaginatedAdminAccountsDto })
+  @ApiBadRequestResponse({ description: 'Invalid pagination or sort parameters' })
+  list(@Query() query: PaginationQueryDto) {
+    return this.adminService.listAccounts(query);
+  }
+
+  @Patch(':id/suspend')
+  @ApiOperation({
+    summary: 'Suspend an account (ACC-15)',
+    description:
+      'Sets the account status to SUSPENDED. Role and password are not changed. ' +
+      'Only ACTIVE accounts can be suspended; the action is recorded in the audit log.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'MongoDB ObjectId of the account',
+    example: '507f1f77bcf86cd799439011',
+  })
+  @ApiOkResponse({ type: AccountStatusChangeResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid id, or attempt to suspend own account' })
+  @ApiNotFoundResponse({ description: 'Account not found' })
+  @ApiConflictResponse({ description: 'Account is already suspended or is deactivated' })
+  suspend(@Param('id') id: string, @CurrentUser() admin: AuthUser) {
+    return this.adminService.suspendAccount(admin.userId, id);
+  }
+
+    @Patch(':id/reactivate')
+  @ApiOperation({
+    summary: 'Reactivate a suspended account (ACC-16)',
+    description:
+      'Sets the account status to ACTIVE. Only SUSPENDED accounts can be reactivated; ' +
+      'ACTIVE and DEACTIVATED accounts are rejected. The action is recorded in the audit log.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'MongoDB ObjectId of the account',
+    example: '507f1f77bcf86cd799439011',
+  })
+  @ApiOkResponse({ type: AccountStatusChangeResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid id' })
+  @ApiNotFoundResponse({ description: 'Account not found' })
+  @ApiConflictResponse({
+    description:
+      'Account is already active, is deactivated, or its status changed concurrently',
+  })
+  reactivate(@Param('id') id: string, @CurrentUser() admin: AuthUser) {
+    return this.adminService.reactivateAccount(admin.userId, id);
+  }
+}
+
+========== src/admin/admin-accounts.reactivate.controller.spec.ts ==========
+import {
+  CanActivate,
+  ExecutionContext,
+  INestApplication,
+  UnauthorizedException,
+  ValidationPipe,
+} from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
+import request from 'supertest';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AuthUser } from '../common/auth-user.interface';
+import { Role } from '../common/role.enum';
+import { RolesGuard } from '../common/roles.guard';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminAccountsController } from './admin-accounts.controller';
+import { AdminService } from './admin.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+
+const ADMIN_ID = '507f1f77bcf86cd799439011';
+const TARGET_ID = '507f1f77bcf86cd799439012';
+const MISSING_ID = '507f1f77bcf86cd799439099';
+const reactivateUrl = (id: string) => `/api/admin/accounts/${id}/reactivate`;
+
+type QueryMock = Record<string, jest.Mock>;
+
+const chain = (result: unknown): QueryMock => {
+  const c: QueryMock = {};
+  for (const m of ['select', 'sort', 'skip', 'limit', 'lean']) {
+    c[m] = jest.fn().mockReturnValue(c);
+  }
+  c.exec = jest.fn().mockResolvedValue(result);
+  return c;
+};
+
+const doc = (over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(TARGET_ID),
+  email: 'u@example.com',
+  firstName: 'U',
+  lastName: 'Ser',
+  role: Role.USER,
+  status: UserStatus.SUSPENDED,
+  passwordHash: 'SECRET_HASH',
+  ...over,
+});
+
+interface TestRequest {
+  headers: Record<string, string | undefined>;
+  user?: AuthUser;
+}
+
+/** Stand-in for JwtAuthGuard: no header => 401, otherwise sets req.user from x-test-role. */
+const fakeJwtGuard: CanActivate = {
+  canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<TestRequest>();
+    const role = req.headers['x-test-role'];
+    if (!role) {
+      throw new UnauthorizedException();
+    }
+    req.user = { userId: ADMIN_ID, email: 'admin@example.com', role: role as Role };
+    return true;
+  },
+};
+
+describe('PATCH /api/admin/accounts/:id/reactivate (ACC-16)', () => {
+  let app: INestApplication;
+  const userModel = {
+    find: jest.fn(),
+    countDocuments: jest.fn(),
+    findById: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+  };
+  const audit = { log: jest.fn().mockResolvedValue(undefined) };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AdminAccountsController],
+      providers: [
+        AdminService,
+        RolesGuard,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
+        { provide: AuditLogsService, useValue: audit },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(fakeJwtGuard)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    // Same options as main.ts
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('authorization', () => {
+    it('401 without authentication', async () => {
+      await request(app.getHttpServer()).patch(reactivateUrl(TARGET_ID)).expect(401);
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it.each([Role.USER, Role.AIRLINE_MOD, Role.HOTEL_MOD])('403 for %s', async (role) => {
+      await request(app.getHttpServer())
+        .patch(reactivateUrl(TARGET_ID))
+        .set('x-test-role', role)
+        .expect(403);
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('behavior', () => {
+    it('reactivates a suspended account, hides passwordHash and audits as the admin', async () => {
+      userModel.findById.mockReturnValue(chain(doc()));
+      userModel.findOneAndUpdate.mockReturnValue(chain(doc({ status: UserStatus.ACTIVE })));
+
+      const res = await request(app.getHttpServer())
+        .patch(reactivateUrl(TARGET_ID))
+        .set('x-test-role', Role.ADMIN)
+        .expect(200);
+
+      expect(res.body).toMatchObject({
+        message: 'Account reactivated',
+        previousStatus: UserStatus.SUSPENDED,
+        account: { id: TARGET_ID, role: Role.USER, status: UserStatus.ACTIVE },
+      });
+      expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+      expect(JSON.stringify(res.body)).not.toContain('SECRET_HASH');
+      expect(audit.log).toHaveBeenCalledTimes(1);
+      expect(audit.log).toHaveBeenCalledWith(
+        ADMIN_ID,
+        'ACCOUNT_REACTIVATED',
+        'User',
+        TARGET_ID,
+        { previousStatus: UserStatus.SUSPENDED, newStatus: UserStatus.ACTIVE },
+      );
+    });
+
+    it('400 for an invalid ObjectId', async () => {
+      await request(app.getHttpServer())
+        .patch(reactivateUrl('not-an-id'))
+        .set('x-test-role', Role.ADMIN)
+        .expect(400);
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('404 for a nonexistent account', async () => {
+      userModel.findById.mockReturnValue(chain(null));
+
+      await request(app.getHttpServer())
+        .patch(reactivateUrl(MISSING_ID))
+        .set('x-test-role', Role.ADMIN)
+        .expect(404);
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it.each([UserStatus.ACTIVE, UserStatus.DEACTIVATED])(
+      '409 when the account is %s',
+      async (status) => {
+        userModel.findById.mockReturnValue(chain(doc({ status })));
+
+        await request(app.getHttpServer())
+          .patch(reactivateUrl(TARGET_ID))
+          .set('x-test-role', Role.ADMIN)
+          .expect(409);
+        expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(audit.log).not.toHaveBeenCalled();
+      },
+    );
+
+    it('409 and no audit entry when the status changed concurrently', async () => {
+      userModel.findById.mockReturnValue(chain(doc()));
+      userModel.findOneAndUpdate.mockReturnValue(chain(null));
+
+      await request(app.getHttpServer())
+        .patch(reactivateUrl(TARGET_ID))
+        .set('x-test-role', Role.ADMIN)
+        .expect(409);
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+  });
+});
+
+========== src/admin/admin-accounts.suspend.controller.spec.ts ==========
+import {
+  CanActivate,
+  ExecutionContext,
+  INestApplication,
+  UnauthorizedException,
+  ValidationPipe,
+} from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
+import request from 'supertest';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AuthUser } from '../common/auth-user.interface';
+import { Role } from '../common/role.enum';
+import { RolesGuard } from '../common/roles.guard';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminAccountsController } from './admin-accounts.controller';
+import { AdminService } from './admin.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+
+const ADMIN_ID = '507f1f77bcf86cd799439011';
+const TARGET_ID = '507f1f77bcf86cd799439012';
+const MISSING_ID = '507f1f77bcf86cd799439099';
+const suspendUrl = (id: string) => `/api/admin/accounts/${id}/suspend`;
+
+type QueryMock = Record<string, jest.Mock>;
+
+const chain = (result: unknown): QueryMock => {
+  const c: QueryMock = {};
+  for (const m of ['select', 'sort', 'skip', 'limit', 'lean']) {
+    c[m] = jest.fn().mockReturnValue(c);
+  }
+  c.exec = jest.fn().mockResolvedValue(result);
+  return c;
+};
+
+const doc = (over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(TARGET_ID),
+  email: 'u@example.com',
+  firstName: 'U',
+  lastName: 'Ser',
+  role: Role.USER,
+  status: UserStatus.ACTIVE,
+  passwordHash: 'SECRET_HASH',
+  ...over,
+});
+
+interface TestRequest {
+  headers: Record<string, string | undefined>;
+  user?: AuthUser;
+}
+
+/** Stand-in for JwtAuthGuard: no header => 401, otherwise sets req.user from x-test-role. */
+const fakeJwtGuard: CanActivate = {
+  canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<TestRequest>();
+    const role = req.headers['x-test-role'];
+    if (!role) {
+      throw new UnauthorizedException();
+    }
+    req.user = { userId: ADMIN_ID, email: 'admin@example.com', role: role as Role };
+    return true;
+  },
+};
+
+describe('PATCH /api/admin/accounts/:id/suspend (ACC-15)', () => {
+  let app: INestApplication;
+  const userModel = {
+    find: jest.fn(),
+    countDocuments: jest.fn(),
+    findById: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+  };
+  const audit = { log: jest.fn().mockResolvedValue(undefined) };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AdminAccountsController],
+      providers: [
+        AdminService,
+        RolesGuard,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
+        { provide: AuditLogsService, useValue: audit },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(fakeJwtGuard)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    // Same options as main.ts
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('authorization', () => {
+    it('401 without authentication', async () => {
+      await request(app.getHttpServer()).patch(suspendUrl(TARGET_ID)).expect(401);
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it.each([Role.USER, Role.AIRLINE_MOD, Role.HOTEL_MOD])('403 for %s', async (role) => {
+      await request(app.getHttpServer())
+        .patch(suspendUrl(TARGET_ID))
+        .set('x-test-role', role)
+        .expect(403);
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('behavior', () => {
+    it('suspends an account, hides passwordHash and audits as the authenticated admin', async () => {
+      userModel.findById.mockReturnValue(chain(doc()));
+      userModel.findOneAndUpdate.mockReturnValue(chain(doc({ status: UserStatus.SUSPENDED })));
+
+      const res = await request(app.getHttpServer())
+        .patch(suspendUrl(TARGET_ID))
+        .set('x-test-role', Role.ADMIN)
+        .expect(200);
+
+      expect(res.body).toMatchObject({
+        message: 'Account suspended',
+        previousStatus: UserStatus.ACTIVE,
+        account: { id: TARGET_ID, role: Role.USER, status: UserStatus.SUSPENDED },
+      });
+      expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+      expect(JSON.stringify(res.body)).not.toContain('SECRET_HASH');
+      expect(audit.log).toHaveBeenCalledTimes(1);
+      expect(audit.log).toHaveBeenCalledWith(
+        ADMIN_ID,
+        'ACCOUNT_SUSPENDED',
+        'User',
+        TARGET_ID,
+        { previousStatus: UserStatus.ACTIVE, newStatus: UserStatus.SUSPENDED },
+      );
+    });
+
+    it('400 for an invalid ObjectId', async () => {
+      await request(app.getHttpServer())
+        .patch(suspendUrl('not-an-id'))
+        .set('x-test-role', Role.ADMIN)
+        .expect(400);
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('404 for a nonexistent account', async () => {
+      userModel.findById.mockReturnValue(chain(null));
+
+      await request(app.getHttpServer())
+        .patch(suspendUrl(MISSING_ID))
+        .set('x-test-role', Role.ADMIN)
+        .expect(404);
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('400 when an admin tries to suspend themselves', async () => {
+      await request(app.getHttpServer())
+        .patch(suspendUrl(ADMIN_ID))
+        .set('x-test-role', Role.ADMIN)
+        .expect(400);
+      expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it.each([UserStatus.SUSPENDED, UserStatus.DEACTIVATED])(
+      '409 when the account is %s',
+      async (status) => {
+        userModel.findById.mockReturnValue(chain(doc({ status })));
+
+        await request(app.getHttpServer())
+          .patch(suspendUrl(TARGET_ID))
+          .set('x-test-role', Role.ADMIN)
+          .expect(409);
+        expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+        expect(audit.log).not.toHaveBeenCalled();
+      },
+    );
+  });
+});
+
+========== src/admin/admin-audit-logs.controller.spec.ts ==========
+
+import {
+  CanActivate,
+  ExecutionContext,
+  INestApplication,
+  UnauthorizedException,
+  ValidationPipe,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Role } from '../common/role.enum';
+import { RolesGuard } from '../common/roles.guard';
+import { AdminAuditLogsController } from './admin-audit-logs.controller';
+
+const URL = '/api/admin/audit-logs';
+
+const sampleResponse = {
+  items: [
+    {
+      _id: '507f1f77bcf86cd799439011',
+      actorId: '507f1f77bcf86cd799439012',
+      action: 'ACCOUNT_SUSPENDED',
+      targetType: 'User',
+      targetId: '507f1f77bcf86cd799439013',
+      details: { previousStatus: 'ACTIVE', newStatus: 'SUSPENDED' },
+      createdAt: new Date('2026-11-20T08:00:00.000Z').toISOString(),
+    },
+  ],
+  total: 1,
+  page: 1,
+  limit: 10,
+  pages: 1,
+};
+
+interface TestRequest {
+  headers: Record<string, string | undefined>;
+  user?: {
+    userId: string;
+    email: string;
+    role: Role;
+  };
+}
+
+/** Stand-in for JwtAuthGuard: no header => 401, otherwise sets req.user. */
+const fakeJwtGuard: CanActivate = {
+  canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<TestRequest>();
+    const role = req.headers['x-test-role'];
+
+    if (!role) {
+      throw new UnauthorizedException();
+    }
+
+    req.user = {
+      userId: '507f1f77bcf86cd799439099',
+      email: 'admin@example.com',
+      role: role as Role,
+    };
+
+    return true;
+  },
+};
+
+describe('GET /api/admin/audit-logs (GEN-07)', () => {
+  let app: INestApplication;
+
+  const auditLogs = {
+    findAll: jest.fn(),
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AdminAuditLogsController],
+      providers: [
+        RolesGuard,
+        { provide: AuditLogsService, useValue: auditLogs },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(fakeJwtGuard)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    auditLogs.findAll.mockResolvedValue(sampleResponse);
+  });
+
+  const get = (role?: Role) => {
+    const req = request(app.getHttpServer()).get(URL);
+
+    if (role) {
+      req.set('x-test-role', role);
+    }
+
+    return req;
+  };
+
+  it('returns 401 without authentication', async () => {
+    await get().expect(401);
+    expect(auditLogs.findAll).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    Role.USER,
+    Role.AIRLINE_MOD,
+    Role.HOTEL_MOD,
+  ])('returns 403 for non-admin role %s', async (role) => {
+    await get(role).expect(403);
+    expect(auditLogs.findAll).not.toHaveBeenCalled();
+  });
+
+  it('allows an administrator to retrieve audit logs', async () => {
+    const response = await get(Role.ADMIN).expect(200);
+
+    expect(response.body).toEqual(sampleResponse);
+    expect(auditLogs.findAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes pagination and sorting parameters to the service', async () => {
+    await get(Role.ADMIN)
+      .query({ page: 2, limit: 5, sort: '-createdAt' })
+      .expect(200);
+
+    expect(auditLogs.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 2,
+        limit: 5,
+        sort: '-createdAt',
+      }),
+    );
+  });
+
+  it('uses default pagination when no query parameters are supplied', async () => {
+    await get(Role.ADMIN).expect(200);
+
+    expect(auditLogs.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 1,
+        limit: 10,
+      }),
+    );
+  });
+
+  it('rejects invalid pagination parameters', async () => {
+    await get(Role.ADMIN)
+      .query({ page: 'invalid' })
+      .expect(400);
+
+    expect(auditLogs.findAll).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown query parameters', async () => {
+    await get(Role.ADMIN)
+      .query({ unexpected: 'value' })
+      .expect(400);
+
+    expect(auditLogs.findAll).not.toHaveBeenCalled();
+  });
+});
+
+
+========== src/admin/admin-audit-logs.controller.ts ==========
+
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiCookieAuth,
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+import { Roles } from '../common/roles.decorator';
+import { RolesGuard } from '../common/roles.guard';
+
+@ApiTags('Admin - Audit Logs')
+@ApiCookieAuth('access_token')
+@ApiUnauthorizedResponse({
+  description: 'Missing or invalid access_token cookie',
+})
+@ApiForbiddenResponse({
+  description: 'Administrator role required',
+})
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
+@Controller('admin/audit-logs')
+export class AdminAuditLogsController {
+  constructor(private readonly auditLogsService: AuditLogsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'List audit logs (GEN-07)',
+    description:
+      'Returns paginated audit logs. Defaults to page 1, 10 items per page, ' +
+      'ordered newest first. The optional sort parameter accepts a field name ' +
+      'or a minus-prefixed field name for descending order.',
+  })
+  @ApiOkResponse({
+    description: 'Paginated audit logs with items, total, page, limit and pages',
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid pagination parameters',
+  })
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.auditLogsService.findAll(query);
+  }
+}
+
+
+========== src/admin/admin-moderators.controller.spec.ts ==========
+
+import {
+  CanActivate,
+  ExecutionContext,
+  INestApplication,
+  UnauthorizedException,
+  ValidationPipe,
+} from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
+import request from 'supertest';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import type { AuthUser } from '../common/auth-user.interface';
+import { Role } from '../common/role.enum';
+import { RolesGuard } from '../common/roles.guard';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminModeratorsController } from './admin-moderators.controller';
+import { AdminService } from './admin.service';
+
+const ADMIN_ID = '507f1f77bcf86cd799439011';
+const NEW_ID = '507f1f77bcf86cd799439012';
+const PROVIDER_ID = '507f1f77bcf86cd799439033';
+const URL = '/api/admin/moderators';
+
+const validBody = (over: Record<string, unknown> = {}) => ({
+  email: 'mod@example.com',
+  password: 'Str0ng!Passw0rd',
+  firstName: 'Jane',
+  lastName: 'Doe',
+  role: Role.AIRLINE_MOD,
+  assignedProviderId: PROVIDER_ID,
+  ...over,
+});
+
+const createdDoc = () => ({
+  _id: new Types.ObjectId(NEW_ID),
+  email: 'mod@example.com',
+  passwordHash: 'SECRET_HASH',
+  firstName: 'Jane',
+  lastName: 'Doe',
+  role: Role.AIRLINE_MOD,
+  status: UserStatus.ACTIVE,
+  assignedProviderId: new Types.ObjectId(PROVIDER_ID),
+});
+
+interface TestRequest {
+  headers: Record<string, string | undefined>;
+  user?: AuthUser;
+}
+
+/** Stand-in for JwtAuthGuard: no header => 401, otherwise sets req.user from x-test-role. */
+const fakeJwtGuard: CanActivate = {
+  canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<TestRequest>();
+    const role = req.headers['x-test-role'];
+
+    if (!role) {
+      throw new UnauthorizedException();
+    }
+
+    req.user = {
+      userId: ADMIN_ID,
+      email: 'admin@example.com',
+      role: role as Role,
+    };
+
+    return true;
+  },
+};
+
+describe('POST /api/admin/moderators (ACC-13)', () => {
+  let app: INestApplication;
+
+  const userModel = {
+    exists: jest.fn(),
+    create: jest.fn(),
+  };
+
+  const airlineModel = {
+    exists: jest.fn(),
+  };
+
+  const hotelModel = {
+    exists: jest.fn(),
+  };
+
+  const audit = {
+    log: jest.fn().mockResolvedValue(undefined),
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AdminModeratorsController],
+      providers: [
+        AdminService,
+        RolesGuard,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: airlineModel },
+        { provide: getModelToken(Hotel.name), useValue: hotelModel },
+        { provide: AuditLogsService, useValue: audit },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue(fakeJwtGuard)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    userModel.exists.mockResolvedValue(null);
+    userModel.create.mockResolvedValue(createdDoc());
+    airlineModel.exists.mockResolvedValue({ _id: PROVIDER_ID });
+    hotelModel.exists.mockResolvedValue({ _id: PROVIDER_ID });
+  });
+
+  const post = (role: Role | undefined, body: unknown) => {
+    const req = request(app.getHttpServer()).post(URL);
+
+    if (role) {
+      req.set('x-test-role', role);
+    }
+
+    return req.send(body as object);
+  };
+
+  describe('authorization', () => {
+    it('returns 401 without authentication', async () => {
+      await post(undefined, validBody()).expect(401);
+      expect(userModel.create).not.toHaveBeenCalled();
+    });
+
+    it.each([Role.USER, Role.AIRLINE_MOD, Role.HOTEL_MOD])(
+      'returns 403 for %s',
+      async (role) => {
+        await post(role, validBody()).expect(403);
+        expect(userModel.exists).not.toHaveBeenCalled();
+        expect(userModel.create).not.toHaveBeenCalled();
+        expect(audit.log).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('success', () => {
+    it('returns 201 with the public response and writes an audit entry', async () => {
+      const res = await post(Role.ADMIN, validBody()).expect(201);
+
+      expect(res.body).toEqual({
+        id: NEW_ID,
+        email: 'mod@example.com',
+        firstName: 'Jane',
+        lastName: 'Doe',
+        role: Role.AIRLINE_MOD,
+        status: UserStatus.ACTIVE,
+        assignedProviderId: PROVIDER_ID,
+      });
+
+      expect(JSON.stringify(res.body)).not.toContain('passwordHash');
+      expect(JSON.stringify(res.body)).not.toContain('SECRET_HASH');
+
+      expect(audit.log).toHaveBeenCalledWith(
+        ADMIN_ID,
+        'MODERATOR_CREATED',
+        'User',
+        NEW_ID,
+        {
+          role: Role.AIRLINE_MOD,
+          assignedProviderId: PROVIDER_ID,
+        },
+      );
+    });
+
+    it('returns 201 for HOTEL_MOD, using the Hotel collection only', async () => {
+      await post(
+        Role.ADMIN,
+        validBody({ role: Role.HOTEL_MOD }),
+      ).expect(201);
+
+      expect(hotelModel.exists).toHaveBeenCalledTimes(1);
+      expect(airlineModel.exists).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('validation (400)', () => {
+    it.each([Role.USER, Role.ADMIN, 'SUPERUSER'])(
+      'rejects role %s',
+      async (role) => {
+        await post(Role.ADMIN, validBody({ role })).expect(400);
+        expect(userModel.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects an invalid assignedProviderId', async () => {
+      await post(
+        Role.ADMIN,
+        validBody({ assignedProviderId: 'not-an-id' }),
+      ).expect(400);
+
+      expect(airlineModel.exists).not.toHaveBeenCalled();
+    });
+
+    it('rejects a missing assignedProviderId', async () => {
+      const { assignedProviderId: _omit, ...body } = validBody();
+
+      await post(Role.ADMIN, body).expect(400);
+    });
+
+    it('rejects an invalid email', async () => {
+      await post(
+        Role.ADMIN,
+        validBody({ email: 'nope' }),
+      ).expect(400);
+    });
+
+    it('rejects a weak password', async () => {
+      await post(
+        Role.ADMIN,
+        validBody({ password: 'short' }),
+      ).expect(400);
+
+      expect(userModel.create).not.toHaveBeenCalled();
+    });
+
+    it.each(['firstName', 'lastName', 'password', 'email', 'role'])(
+      'rejects a body missing %s',
+      async (field) => {
+        const body: Record<string, unknown> = validBody();
+        delete body[field];
+
+        await post(Role.ADMIN, body).expect(400);
+      },
+    );
+
+    it('rejects unknown properties such as status', async () => {
+      await post(
+        Role.ADMIN,
+        validBody({ status: UserStatus.SUSPENDED }),
+      ).expect(400);
+
+      expect(userModel.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('errors', () => {
+    it('returns 404 when the provider does not exist', async () => {
+      airlineModel.exists.mockResolvedValue(null);
+
+      await post(Role.ADMIN, validBody()).expect(404);
+
+      expect(userModel.create).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 when the email already exists', async () => {
+      userModel.exists.mockResolvedValue({ _id: NEW_ID });
+
+      await post(Role.ADMIN, validBody()).expect(409);
+
+      expect(userModel.create).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 on a duplicate-key race (11000)', async () => {
+      userModel.create.mockRejectedValue(
+        Object.assign(new Error('dup'), { code: 11000 }),
+      );
+
+      await post(Role.ADMIN, validBody()).expect(409);
+
+      expect(audit.log).not.toHaveBeenCalled();
+    });
+  });
+});
+
+
+========== src/admin/admin-moderators.controller.ts ==========
+
+import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOperation,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import type { AuthUser } from '../common/auth-user.interface';
+import { CurrentUser } from '../common/current-user.decorator';
+import { Role } from '../common/role.enum';
+import { Roles } from '../common/roles.decorator';
+import { RolesGuard } from '../common/roles.guard';
+import { AdminService } from './admin.service';
+import { AdminModeratorResponseDto } from './dto/admin-moderator-response.dto';
+import { CreateModeratorDto } from './dto/create-moderator.dto';
+
+@ApiTags('Admin - Moderators')
+@ApiCookieAuth('access_token')
+@ApiUnauthorizedResponse({ description: 'Missing or invalid access_token cookie' })
+@ApiForbiddenResponse({ description: 'Administrator role required' })
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
+@Controller('admin/moderators')
+export class AdminModeratorsController {
+  constructor(private readonly adminService: AdminService) {}
+
+  @Post()
+  @ApiOperation({
+    summary: 'Create an airline or hotel moderator (ACC-13)',
+    description:
+      'Creates an ACTIVE account with role AIRLINE_MOD or HOTEL_MOD. The assignedProviderId ' +
+      'must exist in the Airline collection (AIRLINE_MOD) or the Hotel collection (HOTEL_MOD). ' +
+      'The action is recorded in the audit log.',
+  })
+  @ApiCreatedResponse({ type: AdminModeratorResponseDto })
+  @ApiBadRequestResponse({
+    description:
+      'Validation failed: invalid fields, password rules, role, or provider ID',
+  })
+  @ApiNotFoundResponse({ description: 'Airline or hotel not found' })
+  @ApiConflictResponse({ description: 'Email already in use' })
+  create(
+    @Body() dto: CreateModeratorDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.adminService.createModerator(admin.userId, dto);
+  }
+}
+
+
+========== src/admin/admin.module.ts ==========
+import { Module } from '@nestjs/common';
+import { AuditLogsModule } from '../audit-logs/audit-logs.module';
+import { AuthModule } from '../auth/auth.module';
+import { RolesGuard } from '../common/roles.guard';
+import { UsersModule } from '../users/users.module';
+import { AdminAccountsController } from './admin-accounts.controller';
+import { AdminService } from './admin.service';
+import { FlightsModule } from '../flights/flights.module';
+import { HotelsModule } from '../hotels/hotels.module';
+import { AdminModeratorsController } from './admin-moderators.controller';
+import { AdminAuditLogsController } from './admin-audit-logs.controller';
+
+@Module({
+  imports: [
+    UsersModule,
+    AuthModule,
+    AuditLogsModule,
+    FlightsModule,
+    HotelsModule,
+  ],
+  controllers: [
+    AdminAccountsController,
+    AdminModeratorsController,
+    AdminAuditLogsController,
+  ],
+  providers: [AdminService, RolesGuard],
+})
+export class AdminModule {}
+
+========== src/admin/admin.service.moderators.spec.ts ==========
+
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import * as bcrypt from 'bcryptjs';
+import { Types } from 'mongoose';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Role } from '../common/role.enum';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminService } from './admin.service';
+import { CreateModeratorDto } from './dto/create-moderator.dto';
+
+const ADMIN_ID = '507f1f77bcf86cd799439011';
+const NEW_ID = '507f1f77bcf86cd799439012';
+const PROVIDER_ID = '507f1f77bcf86cd799439033';
+
+const dto = (over: Partial<CreateModeratorDto> = {}): CreateModeratorDto => ({
+  email: '  Mod@Example.COM ',
+  password: 'Str0ng!Passw0rd',
+  firstName: 'Jane',
+  lastName: 'Doe',
+  role: Role.AIRLINE_MOD,
+  assignedProviderId: PROVIDER_ID,
+  ...over,
+});
+
+const createdDoc = (over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(NEW_ID),
+  email: 'mod@example.com',
+  passwordHash: 'SECRET_HASH',
+  firstName: 'Jane',
+  lastName: 'Doe',
+  role: Role.AIRLINE_MOD,
+  status: UserStatus.ACTIVE,
+  assignedProviderId: new Types.ObjectId(PROVIDER_ID),
+  ...over,
+});
+
+describe('AdminService.createModerator (ACC-13)', () => {
+  let service: AdminService;
+
+  const userModel = {
+    exists: jest.fn(),
+    create: jest.fn(),
+  };
+
+  const airlineModel = {
+    exists: jest.fn(),
+  };
+
+  const hotelModel = {
+    exists: jest.fn(),
+  };
+
+  const audit = {
+    log: jest.fn().mockResolvedValue(undefined),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    userModel.exists.mockResolvedValue(null);
+    userModel.create.mockResolvedValue(createdDoc());
+    airlineModel.exists.mockResolvedValue({ _id: PROVIDER_ID });
+    hotelModel.exists.mockResolvedValue({ _id: PROVIDER_ID });
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        AdminService,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: airlineModel },
+        { provide: getModelToken(Hotel.name), useValue: hotelModel },
+        { provide: AuditLogsService, useValue: audit },
+      ],
+    }).compile();
+
+    service = moduleRef.get(AdminService);
+  });
+
+  it('creates an AIRLINE_MOD, checking only the Airline collection', async () => {
+    const res = await service.createModerator(ADMIN_ID, dto());
+
+    expect(airlineModel.exists).toHaveBeenCalledTimes(1);
+    expect(String(airlineModel.exists.mock.calls[0][0]._id)).toBe(PROVIDER_ID);
+    expect(hotelModel.exists).not.toHaveBeenCalled();
+    expect(userModel.create).toHaveBeenCalledTimes(1);
+
+    expect(res).toEqual({
+      id: NEW_ID,
+      email: 'mod@example.com',
+      firstName: 'Jane',
+      lastName: 'Doe',
+      role: Role.AIRLINE_MOD,
+      status: UserStatus.ACTIVE,
+      assignedProviderId: PROVIDER_ID,
+    });
+  });
+
+  it('creates a HOTEL_MOD, checking only the Hotel collection', async () => {
+    userModel.create.mockResolvedValue(
+      createdDoc({ role: Role.HOTEL_MOD }),
+    );
+
+    const res = await service.createModerator(
+      ADMIN_ID,
+      dto({ role: Role.HOTEL_MOD }),
+    );
+
+    expect(hotelModel.exists).toHaveBeenCalledTimes(1);
+    expect(airlineModel.exists).not.toHaveBeenCalled();
+    expect(res.role).toBe(Role.HOTEL_MOD);
+  });
+
+  it('normalizes the email, stores ACTIVE status and provider ObjectId', async () => {
+    await service.createModerator(ADMIN_ID, dto());
+
+    expect(userModel.exists).toHaveBeenCalledWith({
+      email: 'mod@example.com',
+    });
+
+    const arg = userModel.create.mock.calls[0][0];
+
+    expect(arg.email).toBe('mod@example.com');
+    expect(arg.status).toBe(UserStatus.ACTIVE);
+    expect(arg.role).toBe(Role.AIRLINE_MOD);
+    expect(String(arg.assignedProviderId)).toBe(PROVIDER_ID);
+  });
+
+  it('stores a bcrypt hash with cost 10, never the plaintext password', async () => {
+    await service.createModerator(ADMIN_ID, dto());
+
+    const arg = userModel.create.mock.calls[0][0];
+
+    expect(arg.password).toBeUndefined();
+    expect(arg.passwordHash).not.toBe('Str0ng!Passw0rd');
+    expect(arg.passwordHash).toMatch(/^\$2[aby]\$10\$/);
+    expect(
+      await bcrypt.compare('Str0ng!Passw0rd', arg.passwordHash),
+    ).toBe(true);
+  });
+
+  it('never returns passwordHash', async () => {
+    const res = await service.createModerator(ADMIN_ID, dto());
+
+    expect(JSON.stringify(res)).not.toContain('passwordHash');
+    expect(JSON.stringify(res)).not.toContain('SECRET_HASH');
+  });
+
+  it('writes a MODERATOR_CREATED audit event with role and provider id', async () => {
+    await service.createModerator(ADMIN_ID, dto());
+
+    expect(audit.log).toHaveBeenCalledTimes(1);
+    expect(audit.log).toHaveBeenCalledWith(
+      ADMIN_ID,
+      'MODERATOR_CREATED',
+      'User',
+      NEW_ID,
+      {
+        role: Role.AIRLINE_MOD,
+        assignedProviderId: PROVIDER_ID,
+      },
+    );
+  });
+
+  it('returns 404 when the airline does not exist', async () => {
+    airlineModel.exists.mockResolvedValue(null);
+
+    await expect(
+      service.createModerator(ADMIN_ID, dto()),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(userModel.create).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when the hotel does not exist', async () => {
+    hotelModel.exists.mockResolvedValue(null);
+
+    await expect(
+      service.createModerator(ADMIN_ID, dto({ role: Role.HOTEL_MOD })),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(userModel.create).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('does not accept an ID that exists only in the other provider collection', async () => {
+    hotelModel.exists.mockResolvedValue({ _id: PROVIDER_ID });
+    airlineModel.exists.mockResolvedValue(null);
+
+    await expect(
+      service.createModerator(ADMIN_ID, dto()),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it.each([Role.USER, Role.ADMIN, 'SUPERUSER'])(
+    'rejects role %s with 400 before querying any provider model',
+    async (role) => {
+      await expect(
+        service.createModerator(ADMIN_ID, dto({ role: role as never })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(airlineModel.exists).not.toHaveBeenCalled();
+      expect(hotelModel.exists).not.toHaveBeenCalled();
+      expect(userModel.exists).not.toHaveBeenCalled();
+      expect(userModel.create).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns 409 when the email already exists', async () => {
+    userModel.exists.mockResolvedValue({ _id: NEW_ID });
+
+    await expect(
+      service.createModerator(ADMIN_ID, dto()),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(userModel.create).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('maps a duplicate-key error (11000) from create to 409', async () => {
+    userModel.create.mockRejectedValue(
+      Object.assign(new Error('dup'), { code: 11000 }),
+    );
+
+    await expect(
+      service.createModerator(ADMIN_ID, dto()),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('rethrows other database errors unchanged', async () => {
+    const boom = new Error('db down');
+    userModel.create.mockRejectedValue(boom);
+
+    await expect(
+      service.createModerator(ADMIN_ID, dto()),
+    ).rejects.toBe(boom);
+
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+});
+
+
+========== src/admin/admin.service.reactivate.spec.ts ==========
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Role } from '../common/role.enum';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminService } from './admin.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+
+const ADMIN_ID = '507f1f77bcf86cd799439011';
+const TARGET_ID = '507f1f77bcf86cd799439012';
+
+type QueryMock = Record<string, jest.Mock>;
+
+/** Chainable Mongoose query mock: builder methods return the same object, exec() resolves. */
+const chain = (result: unknown): QueryMock => {
+  const c: QueryMock = {};
+  for (const m of ['select', 'sort', 'skip', 'limit', 'lean']) {
+    c[m] = jest.fn().mockReturnValue(c);
+  }
+  c.exec = jest.fn().mockResolvedValue(result);
+  return c;
+};
+
+const makeDoc = (over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(TARGET_ID),
+  email: 'u@example.com',
+  firstName: 'U',
+  lastName: 'Ser',
+  role: Role.USER,
+  status: UserStatus.SUSPENDED,
+  passwordHash: 'SECRET_HASH', // deliberately present: the service must not pass it through
+  createdAt: new Date('2026-01-01'),
+  updatedAt: new Date('2026-01-02'),
+  ...over,
+});
+
+describe('AdminService.reactivateAccount (ACC-16)', () => {
+  let service: AdminService;
+  const userModel = {
+    findById: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+  };
+  const audit = { log: jest.fn().mockResolvedValue(undefined) };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        AdminService,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
+        { provide: AuditLogsService, useValue: audit },
+      ],
+    }).compile();
+    service = moduleRef.get(AdminService);
+  });
+
+  it('reactivates a SUSPENDED account and writes an audit log', async () => {
+    const findQuery = chain(makeDoc());
+    userModel.findById.mockReturnValue(findQuery);
+    userModel.findOneAndUpdate.mockReturnValue(
+      chain(makeDoc({ status: UserStatus.ACTIVE })),
+    );
+
+    const res = await service.reactivateAccount(ADMIN_ID, TARGET_ID);
+
+    expect(findQuery.select).toHaveBeenCalledWith('-passwordHash');
+    const [filter, update] = userModel.findOneAndUpdate.mock.calls[0];
+    expect(String(filter._id)).toBe(TARGET_ID);
+    expect(filter.status).toBe(UserStatus.SUSPENDED); // conditional update
+    expect(update).toEqual({ $set: { status: UserStatus.ACTIVE } }); // status only
+    expect(res.message).toBe('Account reactivated');
+    expect(res.previousStatus).toBe(UserStatus.SUSPENDED);
+    expect(res.account).toMatchObject({
+      id: TARGET_ID,
+      role: Role.USER,
+      status: UserStatus.ACTIVE,
+    });
+    expect(JSON.stringify(res)).not.toContain('passwordHash');
+    expect(JSON.stringify(res)).not.toContain('SECRET_HASH');
+    expect(audit.log).toHaveBeenCalledTimes(1);
+    expect(audit.log).toHaveBeenCalledWith(
+      ADMIN_ID,
+      'ACCOUNT_REACTIVATED',
+      'User',
+      TARGET_ID,
+      { previousStatus: UserStatus.SUSPENDED, newStatus: UserStatus.ACTIVE },
+    );
+  });
+
+  it('accepts an uppercase ObjectId and normalizes it', async () => {
+    userModel.findById.mockReturnValue(chain(makeDoc()));
+    userModel.findOneAndUpdate.mockReturnValue(chain(makeDoc({ status: UserStatus.ACTIVE })));
+
+    await service.reactivateAccount(ADMIN_ID, TARGET_ID.toUpperCase());
+
+    expect(userModel.findById).toHaveBeenCalledWith(TARGET_ID);
+  });
+
+  it.each(['not-an-id', '123', '507f1f77bcf86cd79943901z', ''])(
+    'rejects invalid ObjectId "%s" without touching the database',
+    async (badId) => {
+      await expect(service.reactivateAccount(ADMIN_ID, badId)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns 404 for a nonexistent account', async () => {
+    userModel.findById.mockReturnValue(chain(null));
+
+    await expect(service.reactivateAccount(ADMIN_ID, TARGET_ID)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it.each([UserStatus.ACTIVE, UserStatus.DEACTIVATED])(
+    'returns 409 when the account is %s',
+    async (status) => {
+      userModel.findById.mockReturnValue(chain(makeDoc({ status })));
+
+      await expect(service.reactivateAccount(ADMIN_ID, TARGET_ID)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns 409 and writes no audit entry when the status changed concurrently', async () => {
+    userModel.findById.mockReturnValue(chain(makeDoc()));
+    userModel.findOneAndUpdate.mockReturnValue(chain(null));
+
+    await expect(service.reactivateAccount(ADMIN_ID, TARGET_ID)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+});
+
+========== src/admin/admin.service.spec.ts ==========
+import { BadRequestException } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminService } from './admin.service';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+
+const TARGET_ID = '507f1f77bcf86cd799439012';
+const mockAuditLogsService = {
+  log: jest.fn().mockResolvedValue(undefined),
+};
+
+type QueryMock = Record<string, jest.Mock>;
+
+/** Chainable Mongoose query mock: builder methods return the same object, exec() resolves. */
+const chain = (result: unknown): QueryMock => {
+  const c: QueryMock = {};
+  for (const m of ['select', 'sort', 'skip', 'limit', 'lean']) {
+    c[m] = jest.fn().mockReturnValue(c);
+  }
+  c.exec = jest.fn().mockResolvedValue(result);
+  return c;
+};
+
+const makeDoc = (over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(TARGET_ID),
+  email: 'u@example.com',
+  firstName: 'U',
+  lastName: 'Ser',
+  role: Role.USER,
+  status: UserStatus.ACTIVE,
+  passwordHash: 'SECRET_HASH', // deliberately present: the service must not pass it through
+  createdAt: new Date('2026-01-01'),
+  updatedAt: new Date('2026-01-02'),
+  ...over,
+});
+
+const pq = (o: Record<string, unknown>) => o as unknown as PaginationQueryDto;
+
+describe('AdminService.listAccounts', () => {
+  let service: AdminService;
+  const userModel = {
+    find: jest.fn(),
+    countDocuments: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        AdminService,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
+        { provide: AuditLogsService, useValue: mockAuditLogsService },
+        ],
+    }).compile();
+    service = moduleRef.get(AdminService);
+  });
+
+  it('paginates, maps fields and never exposes passwordHash', async () => {
+    const q = chain([makeDoc(), makeDoc({ email: 'b@example.com' })]);
+    userModel.find.mockReturnValue(q);
+    userModel.countDocuments.mockReturnValue(chain(12));
+
+    const res = await service.listAccounts(pq({ page: 2, limit: 5 }));
+
+    expect(q.skip).toHaveBeenCalledWith(5);
+    expect(q.limit).toHaveBeenCalledWith(5);
+    expect(q.select).toHaveBeenCalledWith('-passwordHash');
+    expect(res).toMatchObject({ total: 12, page: 2, limit: 5, pages: 3 });
+    expect(res.items).toHaveLength(2);
+    expect(res.items[0]).toMatchObject({
+      id: TARGET_ID,
+      email: 'u@example.com',
+      firstName: 'U',
+      lastName: 'Ser',
+      role: Role.USER,
+      status: UserStatus.ACTIVE,
+      assignedProviderId: null,
+    });
+    expect(res.items[0].createdAt).toEqual(new Date('2026-01-01'));
+    expect(res.items[0].updatedAt).toEqual(new Date('2026-01-02'));
+    expect(JSON.stringify(res)).not.toContain('passwordHash');
+    expect(JSON.stringify(res)).not.toContain('SECRET_HASH');
+  });
+
+  it('stringifies assignedProviderId when present', async () => {
+    const providerId = new Types.ObjectId('507f1f77bcf86cd799439033');
+    userModel.find.mockReturnValue(chain([makeDoc({ assignedProviderId: providerId })]));
+    userModel.countDocuments.mockReturnValue(chain(1));
+
+    const res = await service.listAccounts(pq({ page: 1, limit: 10 }));
+
+    expect(res.items[0].assignedProviderId).toBe('507f1f77bcf86cd799439033');
+  });
+
+  it('returns an empty page with pages = 0 when there are no accounts', async () => {
+    userModel.find.mockReturnValue(chain([]));
+    userModel.countDocuments.mockReturnValue(chain(0));
+
+    const res = await service.listAccounts(pq({ page: 1, limit: 10 }));
+
+    expect(res).toEqual({ items: [], total: 0, page: 1, limit: 10, pages: 0 });
+  });
+
+  it('falls back to page 1 / limit 10 when the DTO fields are undefined', async () => {
+    const q = chain([]);
+    userModel.find.mockReturnValue(q);
+    userModel.countDocuments.mockReturnValue(chain(0));
+
+    const res = await service.listAccounts(pq({}));
+
+    expect(res).toMatchObject({ page: 1, limit: 10 });
+    expect(q.skip).toHaveBeenCalledWith(0);
+    expect(q.limit).toHaveBeenCalledWith(10);
+  });
+
+  it('applies the default sort (newest first)', async () => {
+    const q = chain([]);
+    userModel.find.mockReturnValue(q);
+    userModel.countDocuments.mockReturnValue(chain(0));
+
+    await service.listAccounts(pq({ page: 1, limit: 10 }));
+
+    expect(q.sort).toHaveBeenCalledWith({ createdAt: -1, _id: -1 });
+  });
+
+  it.each([
+    ['-email', { email: -1, _id: -1 }],
+    ['email:asc', { email: 1, _id: 1 }],
+    ['email:DESC', { email: -1, _id: -1 }],
+    ['status', { status: 1, _id: 1 }],
+  ])('parses sort "%s"', async (sort, expected) => {
+    const q = chain([]);
+    userModel.find.mockReturnValue(q);
+    userModel.countDocuments.mockReturnValue(chain(0));
+
+    await service.listAccounts(pq({ page: 1, limit: 10, sort }));
+
+    expect(q.sort).toHaveBeenCalledWith(expected);
+  });
+
+  it.each(['passwordHash', '-passwordHash', 'email:sideways', 'email:asc:extra'])(
+    'rejects invalid sort "%s"',
+    async (sort) => {
+      await expect(
+        service.listAccounts(pq({ page: 1, limit: 10, sort })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(userModel.find).not.toHaveBeenCalled();
+    },
+  );
+});
+
+========== src/admin/admin.service.suspend.spec.ts ==========
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { Types } from 'mongoose';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { Role } from '../common/role.enum';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import { AdminService } from './admin.service';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+
+const ADMIN_ID = '507f1f77bcf86cd799439011';
+const TARGET_ID = '507f1f77bcf86cd799439012';
+
+type QueryMock = Record<string, jest.Mock>;
+
+/** Chainable Mongoose query mock: builder methods return the same object, exec() resolves. */
+const chain = (result: unknown): QueryMock => {
+  const c: QueryMock = {};
+  for (const m of ['select', 'sort', 'skip', 'limit', 'lean']) {
+    c[m] = jest.fn().mockReturnValue(c);
+  }
+  c.exec = jest.fn().mockResolvedValue(result);
+  return c;
+};
+
+const makeDoc = (over: Record<string, unknown> = {}) => ({
+  _id: new Types.ObjectId(TARGET_ID),
+  email: 'u@example.com',
+  firstName: 'U',
+  lastName: 'Ser',
+  role: Role.USER,
+  status: UserStatus.ACTIVE,
+  passwordHash: 'SECRET_HASH', // deliberately present: the service must not pass it through
+  createdAt: new Date('2026-01-01'),
+  updatedAt: new Date('2026-01-02'),
+  ...over,
+});
+
+describe('AdminService.suspendAccount (ACC-15)', () => {
+  let service: AdminService;
+  const userModel = {
+    findById: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+  };
+  const audit = { log: jest.fn().mockResolvedValue(undefined) };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        AdminService,
+        { provide: getModelToken(User.name), useValue: userModel },
+        { provide: getModelToken(Airline.name), useValue: {} },
+        { provide: getModelToken(Hotel.name), useValue: {} },
+        { provide: AuditLogsService, useValue: audit },
+      ],
+    }).compile();
+    service = moduleRef.get(AdminService);
+  });
+
+  it('suspends an ACTIVE account and writes an audit log', async () => {
+    const findQuery = chain(makeDoc());
+    userModel.findById.mockReturnValue(findQuery);
+    userModel.findOneAndUpdate.mockReturnValue(
+      chain(makeDoc({ status: UserStatus.SUSPENDED })),
+    );
+
+    const res = await service.suspendAccount(ADMIN_ID, TARGET_ID);
+
+    expect(findQuery.select).toHaveBeenCalledWith('-passwordHash');
+    const [filter, update] = userModel.findOneAndUpdate.mock.calls[0];
+    expect(String(filter._id)).toBe(TARGET_ID);
+    expect(filter.status).toBe(UserStatus.ACTIVE);
+    // Only status is written: role and password are untouched.
+    expect(update).toEqual({ $set: { status: UserStatus.SUSPENDED } });
+    expect(res.message).toBe('Account suspended');
+    expect(res.previousStatus).toBe(UserStatus.ACTIVE);
+    expect(res.account).toMatchObject({
+      id: TARGET_ID,
+      email: 'u@example.com',
+      role: Role.USER,
+      status: UserStatus.SUSPENDED,
+    });
+    expect(JSON.stringify(res)).not.toContain('passwordHash');
+    expect(JSON.stringify(res)).not.toContain('SECRET_HASH');
+    expect(audit.log).toHaveBeenCalledTimes(1);
+    expect(audit.log).toHaveBeenCalledWith(
+      ADMIN_ID,
+      'ACCOUNT_SUSPENDED',
+      'User',
+      TARGET_ID,
+      { previousStatus: UserStatus.ACTIVE, newStatus: UserStatus.SUSPENDED },
+    );
+  });
+
+  it('accepts an uppercase ObjectId and normalizes it', async () => {
+    userModel.findById.mockReturnValue(chain(makeDoc()));
+    userModel.findOneAndUpdate.mockReturnValue(
+      chain(makeDoc({ status: UserStatus.SUSPENDED })),
+    );
+
+    await service.suspendAccount(ADMIN_ID, TARGET_ID.toUpperCase());
+
+    expect(userModel.findById).toHaveBeenCalledWith(TARGET_ID);
+  });
+
+  it.each(['not-an-id', '123', '507f1f77bcf86cd79943901z', ''])(
+    'rejects invalid ObjectId "%s" without touching the database',
+    async (badId) => {
+      await expect(service.suspendAccount(ADMIN_ID, badId)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(userModel.findById).not.toHaveBeenCalled();
+      expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns 404 for a nonexistent account', async () => {
+    userModel.findById.mockReturnValue(chain(null));
+
+    await expect(service.suspendAccount(ADMIN_ID, TARGET_ID)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('prevents an admin suspending their own account', async () => {
+    await expect(service.suspendAccount(ADMIN_ID, ADMIN_ID)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(userModel.findById).not.toHaveBeenCalled();
+    expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it.each([UserStatus.SUSPENDED, UserStatus.DEACTIVATED])(
+    'returns 409 when the account is %s',
+    async (status) => {
+      userModel.findById.mockReturnValue(chain(makeDoc({ status })));
+
+      await expect(service.suspendAccount(ADMIN_ID, TARGET_ID)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(audit.log).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns 409 and writes no audit entry when the status changed concurrently', async () => {
+    userModel.findById.mockReturnValue(chain(makeDoc()));
+    userModel.findOneAndUpdate.mockReturnValue(chain(null));
+
+    await expect(service.suspendAccount(ADMIN_ID, TARGET_ID)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+});
+
+========== src/admin/admin.service.ts ==========
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, SortOrder, Types } from 'mongoose';
+import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+import { User, UserStatus } from '../users/schemas/user.schema';
+import {
+  AccountStatusChangeResponseDto,
+  AdminAccountDto,
+  PaginatedAdminAccountsDto,
+} from './dto/admin-account-response.dto';
+import * as bcrypt from 'bcryptjs';
+import { Airline } from '../flights/schemas/airline.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+import { AdminModeratorResponseDto } from './dto/admin-moderator-response.dto';
+import { CreateModeratorDto } from './dto/create-moderator.dto';
+
+interface LeanAccount {
+  _id: Types.ObjectId;
+  email: string;
+  firstName: string;
+  lastName: string;
+  role: Role;
+  status: UserStatus;
+  assignedProviderId?: Types.ObjectId | string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+const EXCLUDE_PASSWORD = '-passwordHash';
+
+// IMPLEMENTATION CHOICE: sort syntax and whitelist are not specified in the prompt or the PDF.
+const SORTABLE_FIELDS: readonly string[] = [
+  'createdAt',
+  'updatedAt',
+  'email',
+  'firstName',
+  'lastName',
+  'role',
+  'status',
+];
+
+const BCRYPT_ROUNDS = 10;
+
+const isDuplicateKeyError = (err: unknown): boolean =>
+  typeof err === 'object' &&
+  err !== null &&
+  (err as { code?: number }).code === 11000;
+
+@Injectable()
+export class AdminService {
+  constructor(
+    @InjectModel(User.name) private readonly userModel: Model<User>,
+    @InjectModel(Airline.name) private readonly airlineModel: Model<Airline>,
+    @InjectModel(Hotel.name) private readonly hotelModel: Model<Hotel>,
+    private readonly auditLogs: AuditLogsService,
+) {}
+
+  // ---- ACC-14 ----
+
+  async listAccounts(query: PaginationQueryDto): Promise<PaginatedAdminAccountsDto> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const sort = this.parseSort(query.sort);
+
+    const [docs, total] = await Promise.all([
+      this.userModel
+        .find()
+        .select(EXCLUDE_PASSWORD)
+        .sort(sort)
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean()
+        .exec(),
+      this.userModel.countDocuments().exec(),
+    ]);
+
+    // Response shape follows the pagination convention stated in the Batch 1 prompt (section 2).
+    return {
+      items: (docs as unknown as LeanAccount[]).map((d) => this.toDto(d)),
+      total,
+      page,
+      limit,
+      pages: Math.ceil(total / limit),
+    };
+  }
+
+  // ---- ACC-15 ----
+
+  async suspendAccount(
+    actorId: string,
+    rawId: string,
+  ): Promise<AccountStatusChangeResponseDto> {
+    const id = this.normalizeId(rawId);
+
+    // IMPLEMENTATION CHOICE (optional): block self-suspension to avoid admin lockout.
+    if (id === actorId.toLowerCase()) {
+      throw new BadRequestException('Administrators cannot suspend their own account');
+    }
+
+    const current = await this.findAccountOrThrow(id);
+
+    // IMPLEMENTATION CHOICE (optional): reject a no-op transition.
+    if (current.status === UserStatus.SUSPENDED) {
+      throw new ConflictException('Account is already suspended');
+    }
+    // IMPLEMENTATION CHOICE (recommended): the DEACTIVATED business rule is still open, so
+    // DEACTIVATED accounts are not moved into the suspend/reactivate cycle.
+    if (current.status === UserStatus.DEACTIVATED) {
+      throw new ConflictException('Deactivated accounts cannot be suspended');
+    }
+
+    return this.transition(
+      actorId,
+      id,
+      current.status,
+      UserStatus.SUSPENDED,
+      'ACCOUNT_SUSPENDED', // IMPLEMENTATION CHOICE: confirm against the AuditLog schema
+      'Account suspended',
+    );
+  }
+
+    // ---- ACC-16 ----
+
+  async reactivateAccount(
+    actorId: string,
+    rawId: string,
+  ): Promise<AccountStatusChangeResponseDto> {
+    const id = this.normalizeId(rawId);
+    const current = await this.findAccountOrThrow(id);
+
+    if (current.status === UserStatus.ACTIVE) {
+      throw new ConflictException('Account is already active');
+    }
+    // DEACTIVATED is not treated as a reversible suspension; only SUSPENDED is reactivated.
+    if (current.status === UserStatus.DEACTIVATED) {
+      throw new ConflictException(
+        'Deactivated accounts cannot be reactivated through this endpoint',
+      );
+    }
+
+    return this.transition(
+      actorId,
+      id,
+      current.status,
+      UserStatus.ACTIVE,
+      'ACCOUNT_REACTIVATED',
+      'Account reactivated',
+    );
+  }
+
+
+  // ---- ACC-13 ----
+
+  async createModerator(
+    actorId: string,
+    dto: CreateModeratorDto,
+  ): Promise<AdminModeratorResponseDto> {
+    // Defense in depth: never rely only on DTO validation.
+    if (dto.role !== Role.AIRLINE_MOD && dto.role !== Role.HOTEL_MOD) {
+      throw new BadRequestException('Role must be AIRLINE_MOD or HOTEL_MOD');
+    }
+
+    const providerId = new Types.ObjectId(dto.assignedProviderId);
+
+    // Verify the provider in the collection matching the moderator role.
+    if (dto.role === Role.AIRLINE_MOD) {
+      if (!(await this.airlineModel.exists({ _id: providerId }))) {
+        throw new NotFoundException('Airline not found');
+      }
+    } else {
+      if (!(await this.hotelModel.exists({ _id: providerId }))) {
+        throw new NotFoundException('Hotel not found');
+      }
+    }
+
+    const email = dto.email.trim().toLowerCase();
+
+    if (await this.userModel.exists({ email })) {
+      throw new ConflictException('Email already in use');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+
+    let created;
+
+    try {
+      created = await this.userModel.create({
+        email,
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        role: dto.role,
+        status: UserStatus.ACTIVE,
+        assignedProviderId: providerId,
+      });
+    } catch (err: unknown) {
+      if (isDuplicateKeyError(err)) {
+        throw new ConflictException('Email already in use');
+      }
+      throw err;
+    }
+
+    const id = String(created._id);
+
+    // Best-effort audit logging.
+    await this.auditLogs.log(
+      actorId,
+      'MODERATOR_CREATED',
+      'User',
+      id,
+      {
+        role: dto.role,
+        assignedProviderId: dto.assignedProviderId,
+      },
+    );
+
+    // Explicit response mapping prevents passwordHash from leaking.
+    return {
+      id,
+      email: created.email,
+      firstName: created.firstName,
+      lastName: created.lastName,
+      role: created.role,
+      status: created.status,
+      assignedProviderId: String(created.assignedProviderId),
+    };
+  }
+
+  // ---- helpers ----
+
+  private normalizeId(id: string): string {
+    if (!OBJECT_ID_REGEX.test(id)) {
+      throw new BadRequestException('Invalid account id');
+    }
+    return id.toLowerCase();
+  }
+
+  private async findAccountOrThrow(id: string): Promise<LeanAccount> {
+    const doc = await this.userModel
+      .findById(id)
+      .select(EXCLUDE_PASSWORD)
+      .lean()
+      .exec();
+    if (!doc) {
+      throw new NotFoundException('Account not found');
+    }
+    return doc as unknown as LeanAccount;
+  }
+
+  private async transition(
+    actorId: string,
+    id: string,
+    from: UserStatus,
+    to: UserStatus,
+    auditAction: string,
+    message: string,
+  ): Promise<AccountStatusChangeResponseDto> {
+    // Conditional update: matches only if the status is still what we read.
+    // Only `status` is written; role and password are never touched.
+    const updated = await this.userModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), status: from },
+        { $set: { status: to } },
+        { new: true },
+      )
+      .select(EXCLUDE_PASSWORD)
+      .lean()
+      .exec();
+
+    if (!updated) {
+      throw new ConflictException('Account status changed concurrently; please retry');
+    }
+
+    // Best-effort: AuditLogsService.log() swallows its own errors, so a failed audit
+    // write does not fail this request.
+    await this.auditLogs.log(actorId, auditAction, 'User', id, {
+      previousStatus: from,
+      newStatus: to,
+    });
+
+    return {
+      message,
+      previousStatus: from,
+      account: this.toDto(updated as unknown as LeanAccount),
+    };
+  }
+
+  private parseSort(sort?: string): Record<string, SortOrder> {
+    if (!sort) {
+      return { createdAt: -1, _id: -1 };
+    }
+    let field = sort.trim();
+    let dir: SortOrder = 1;
+
+    if (field.startsWith('-')) {
+      dir = -1;
+      field = field.slice(1);
+    } else if (field.includes(':')) {
+      const parts = field.split(':');
+      if (parts.length !== 2) {
+        throw new BadRequestException('Invalid sort format');
+      }
+      field = parts[0];
+      const direction = parts[1].toLowerCase();
+      if (direction === 'desc') {
+        dir = -1;
+      } else if (direction !== 'asc') {
+        throw new BadRequestException('Sort direction must be asc or desc');
+      }
+    }
+
+    if (!SORTABLE_FIELDS.includes(field)) {
+      throw new BadRequestException(
+        `Unsupported sort field. Allowed: ${SORTABLE_FIELDS.join(', ')}`,
+      );
+    }
+    return { [field]: dir, _id: dir };
+  }
+
+  /** Explicit whitelist mapping: nothing else (e.g. passwordHash) can leak. */
+  private toDto(a: LeanAccount): AdminAccountDto {
+    return {
+      id: String(a._id),
+      email: a.email,
+      firstName: a.firstName,
+      lastName: a.lastName,
+      role: a.role,
+      status: a.status,
+      assignedProviderId: a.assignedProviderId ? String(a.assignedProviderId) : null,
+      createdAt: a.createdAt,
+      updatedAt: a.updatedAt,
+    };
+  }
+}
+
+========== src/admin/dto/admin-account-response.dto.ts ==========
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Role } from '../../common/role.enum';
+import { UserStatus } from '../../users/schemas/user.schema';
+
+export class AdminAccountDto {
+  @ApiProperty({ example: '507f1f77bcf86cd799439011' })
+  id: string;
+
+  @ApiProperty({ example: 'jane@example.com' })
+  email: string;
+
+  @ApiProperty()
+  firstName: string;
+
+  @ApiProperty()
+  lastName: string;
+
+  @ApiProperty({ enum: Role })
+  role: Role;
+
+  @ApiProperty({ enum: UserStatus })
+  status: UserStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  assignedProviderId: string | null;
+
+  @ApiPropertyOptional({ type: Date })
+  createdAt?: Date;
+
+  @ApiPropertyOptional({ type: Date })
+  updatedAt?: Date;
+}
+
+export class PaginatedAdminAccountsDto {
+  @ApiProperty({ type: [AdminAccountDto] })
+  items: AdminAccountDto[];
+
+  @ApiProperty({ example: 42 })
+  total: number;
+
+  @ApiProperty({ example: 1 })
+  page: number;
+
+  @ApiProperty({ example: 10 })
+  limit: number;
+
+  @ApiProperty({ example: 5 })
+  pages: number;
+}
+
+export class AccountStatusChangeResponseDto {
+  @ApiProperty({ example: 'Account suspended' })
+  message: string;
+
+  @ApiProperty({ enum: UserStatus })
+  previousStatus: UserStatus;
+
+  @ApiProperty({ type: AdminAccountDto })
+  account: AdminAccountDto;
+}
+
+========== src/admin/dto/admin-moderator-response.dto.ts ==========
+
+import { ApiProperty } from '@nestjs/swagger';
+import { Role } from '../../common/role.enum';
+import { UserStatus } from '../../users/schemas/user.schema';
+
+export class AdminModeratorResponseDto {
+  @ApiProperty({ example: '507f1f77bcf86cd799439012' })
+  id: string;
+
+  @ApiProperty({ example: 'moderator@example.com' })
+  email: string;
+
+  @ApiProperty({ example: 'Jane' })
+  firstName: string;
+
+  @ApiProperty({ example: 'Doe' })
+  lastName: string;
+
+  @ApiProperty({ enum: Role })
+  role: Role;
+
+  @ApiProperty({ enum: UserStatus })
+  status: UserStatus;
+
+  @ApiProperty({ example: '507f1f77bcf86cd799439011' })
+  assignedProviderId: string;
+}
+
+
+========== src/admin/dto/create-moderator.dto.ts ==========
+
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  IsEmail,
+  IsIn,
+  IsMongoId,
+  IsNotEmpty,
+  IsString,
+  Matches,
+  MinLength,
+} from 'class-validator';
+import {
+  PASSWORD_MESSAGE,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_REGEX,
+} from '../../auth/auth.constants';
+import { Role } from '../../common/role.enum';
+
+export const MODERATOR_ROLES = [Role.AIRLINE_MOD, Role.HOTEL_MOD] as const;
+export type ModeratorRole = (typeof MODERATOR_ROLES)[number];
+
+export class CreateModeratorDto {
+  @ApiProperty({ example: 'moderator@example.com' })
+  @IsEmail()
+  email: string;
+
+  @ApiProperty({
+    description: `Minimum ${PASSWORD_MIN_LENGTH} characters. ${PASSWORD_MESSAGE}`,
+    example: 'Str0ng!Passw0rd',
+  })
+  @IsString()
+  @MinLength(PASSWORD_MIN_LENGTH)
+  @Matches(PASSWORD_REGEX, { message: PASSWORD_MESSAGE })
+  password: string;
+
+  @ApiProperty({ example: 'Jane' })
+  @IsString()
+  @IsNotEmpty()
+  firstName: string;
+
+  @ApiProperty({ example: 'Doe' })
+  @IsString()
+  @IsNotEmpty()
+  lastName: string;
+
+  @ApiProperty({ enum: [...MODERATOR_ROLES], example: Role.AIRLINE_MOD })
+  @IsIn([...MODERATOR_ROLES])
+  role: ModeratorRole;
+
+  @ApiProperty({
+    description: 'ObjectId of the Airline (for AIRLINE_MOD) or Hotel (for HOTEL_MOD)',
+    example: '507f1f77bcf86cd799439011',
+  })
+  @IsMongoId()
+  assignedProviderId: string;
+}
+
+
+========== src/app.module.ts ==========
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { UsersModule } from './users/users.module';
+import { AuthModule } from './auth/auth.module';
+import { HotelsModule } from './hotels/hotels.module';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ReportsModule } from './reports/reports.module';
+import { UploadsModule } from './uploads/uploads.module';
+import { BlogModule } from './blog/blog.module';
+import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
+import { ItinerariesModule } from './itineraries/itineraries.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { PaymentsModule } from './payments/payments.module';
+import { AdminModule } from './admin/admin.module';
+
+@Module({
+  imports: [
+    ScheduleModule.forRoot(),
+    ConfigModule.forRoot({ isGlobal: true }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        uri: configService.getOrThrow<string>('MONGODB_URI'),
+      }),
+    }),
+    AuditLogsModule,
+    UsersModule,
+    AuthModule,
+    HotelsModule,
+    ReportsModule,
+    UploadsModule,
+    BlogModule,
+    FlightBookingsModule,
+    ItinerariesModule,
+    ReviewsModule,
+    NotificationsModule,
+    PaymentsModule,
+    AdminModule,
+  ],
+  controllers: [AppController],
+  providers: [AppService],
+})
+export class AppModule {}
+
+========== src/audit-logs/audit-logs.controller.ts ==========
+
+========== src/audit-logs/audit-logs.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { AuditLog, AuditLogSchema } from './schemas/audit-log.schema';
+import { AuditLogsService } from './audit-logs.service';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: AuditLog.name, schema: AuditLogSchema }]),
+  ],
+  providers: [AuditLogsService],
+  exports: [AuditLogsService],
+})
+export class AuditLogsModule {}
+
+========== src/audit-logs/audit-logs.service.ts ==========
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { AuditLog, AuditLogDocument } from './schemas/audit-log.schema';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+
+@Injectable()
+export class AuditLogsService {
+  private readonly logger = new Logger(AuditLogsService.name);
+
+  constructor(
+    @InjectModel(AuditLog.name)
+    private readonly auditLogModel: Model<AuditLogDocument>,
+  ) {}
+
+  async log(
+  actorId: string,
+  action: string,
+  targetType: string,
+  targetId?: string,
+  details?: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await this.auditLogModel.create({
+      actorId: new Types.ObjectId(actorId),
+      action,
+      targetType,
+      targetId,
+      details,
+    });
+  } catch (err) {
+    this.logger.error(
+      `Failed to write audit log: ${action}`,
+      err instanceof Error ? err.stack : String(err),
+    );
+  }
+}
+
+  async findAll(query: PaginationQueryDto) {
+    const { page, limit, sort } = query;
+    const skip = (page - 1) * limit;
+
+    const sortField = sort ? sort.replace(/^-/, '') : 'createdAt';
+    const sortDir = sort ? (sort.startsWith('-') ? -1 : 1) : -1;
+
+    const [items, total] = await Promise.all([
+      this.auditLogModel
+        .find()
+        .sort({ [sortField]: sortDir })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      this.auditLogModel.countDocuments(),
+    ]);
+
+    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+}
+
+========== src/audit-logs/schemas/audit-log.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export type AuditLogDocument = HydratedDocument<AuditLog>;
+
+@Schema({ timestamps: { createdAt: true, updatedAt: false } })
+export class AuditLog {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  actorId: Types.ObjectId;
+
+  @Prop({ required: true, index: true })
+  action: string;
+
+  @Prop({ required: true, index: true })
+  targetType: string;
+
+  @Prop({ type: String })
+  targetId?: string;
+
+  @Prop({ type: Object })
+  details?: Record<string, unknown>;
+
+  createdAt: Date;
+}
+
+export const AuditLogSchema = SchemaFactory.createForClass(AuditLog);
+
+========== src/auth/auth.module.ts ==========
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
+import { UsersModule } from '../users/users.module';
+import { AuthService } from './auth.service';
+import { AuthController } from './auth.controller';
+import { AdminUsersController } from './admin-users.controller';
+import { JwtStrategy } from './jwt.strategy';
+import { JwtAuthGuard } from './jwt-auth.guard';
+import { SESSION_SECONDS } from './auth.constants';
+
+@Module({
+  imports: [
+    UsersModule,
+    PassportModule,
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.getOrThrow<string>('JWT_SECRET'),
+        signOptions: { expiresIn: SESSION_SECONDS },
+      }),
+    }),
+  ],
+  controllers: [AuthController, AdminUsersController],
+  providers: [AuthService, JwtStrategy, JwtAuthGuard],
+  exports: [JwtAuthGuard],
+})
+export class AuthModule {}
+
+========== src/auth/jwt-auth.guard.ts ==========
+import { Injectable } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+
+@Injectable()
+export class JwtAuthGuard extends AuthGuard('jwt') {}
+
+========== src/common/auth-user.interface.ts ==========
+import { Role } from './role.enum';
+
+export interface AuthUser {
+  userId: string;
+  email: string;
+  role: Role;
+  providerId?: string;
+}
+
+
+========== src/common/role.enum.ts ==========
+export enum Role {
+  USER = 'USER',
+  ADMIN = 'ADMIN',
+  AIRLINE_MOD = 'AIRLINE_MOD',
+  HOTEL_MOD = 'HOTEL_MOD',
+}
+
+
+========== src/common/roles.decorator.ts ==========
+import { SetMetadata } from '@nestjs/common';
+import { Role } from './role.enum';
+
+export const ROLES_KEY = 'roles';
+export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
+
+
+========== src/common/roles.guard.ts ==========
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ROLES_KEY } from './roles.decorator';
+import { Role } from './role.enum';
+import { AuthUser } from './auth-user.interface';
+
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (!requiredRoles || requiredRoles.length === 0) {
+      return true;
+    }
+
+    const user = context.switchToHttp().getRequest().user as AuthUser | undefined;
+
+    if (!user || !requiredRoles.includes(user.role)) {
+      throw new ForbiddenException('You do not have permission to access this resource');
+    }
+
+    return true;
+  }
+}
+
+========== src/flight-bookings/dto/create-flight-booking.dto.ts ==========
+import { Type } from 'class-transformer';
+import { ApiProperty } from '@nestjs/swagger';
+import { ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsMongoId, IsString, Min, ValidateNested } from 'class-validator';
+
+export class PassengerBaggageDto {
+  @ApiProperty({ example: 1, minimum: 0, required: false })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  checkedBags?: number;
+
+  @ApiProperty({ example: 1, minimum: 0, required: false })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  cabinBags?: number;
+
+  @ApiProperty({ example: 0, minimum: 0, required: false })
+  @IsOptional() @Type(() => Number) @Min(0)
+  extraBaggageKg?: number;
+}
+
+export class FlightPassengerDto {
+  @ApiProperty({ example: 'John' }) @IsString() firstName: string;
+  @ApiProperty({ example: 'Smith' }) @IsString() lastName: string;
+  @ApiProperty({ enum: ['ADULT', 'CHILD', 'INFANT'] })
+  @IsIn(['ADULT', 'CHILD', 'INFANT']) passengerType: string;
+  @ApiProperty({ example: '1995-04-20' }) @IsDateString() dateOfBirth: string;
+  @ApiProperty({ example: 'P12345678' }) @IsString() passportNumber: string;
+  @ApiProperty({ type: PassengerBaggageDto, required: false })
+  @IsOptional() @ValidateNested() @Type(() => PassengerBaggageDto)
+  baggage?: PassengerBaggageDto;
+}
+
+export class CreateFlightBookingDto {
+  @ApiProperty({ example: '64f000000000000000000002' })
+  @IsMongoId()
+  holdId: string;
+
+  @ApiProperty({ type: [FlightPassengerDto] })
+  @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true })
+  @Type(() => FlightPassengerDto)
+  passengers: FlightPassengerDto[];
+}
+
+
+========== src/flight-bookings/dto/create-flight-hold.dto.ts ==========
+import { ApiProperty } from '@nestjs/swagger';
+import { IsInt, IsMongoId, IsString, Min } from 'class-validator';
+
+export class CreateFlightHoldDto {
+  @ApiProperty({ example: '64f000000000000000000001' })
+  @IsMongoId()
+  flightId: string;
+
+  @ApiProperty({ example: 'ECONOMY-01' })
+  @IsString()
+  cabinId: string;
+
+  @ApiProperty({ example: 2, minimum: 1 })
+  @IsInt()
+  @Min(1)
+  passengerCount: number;
+}
+
+
+========== src/flight-bookings/flight-bookings.controller.ts ==========
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentUser } from '../common/current-user.decorator';
+import type { AuthUser } from '../common/auth-user.interface';
+import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
+import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
+import { FlightBookingsService } from './flight-bookings.service';
+
+@ApiTags('FlightBookings')
+@Controller('flight-bookings')
+@UseGuards(JwtAuthGuard)
+export class FlightBookingsController {
+  constructor(private readonly flightBookingsService: FlightBookingsService) {}
+
+  @Post('hold')
+  @ApiOperation({ summary: 'Temporarily hold seats for a flight' })
+  createHold(@Body() dto: CreateFlightHoldDto, @CurrentUser() user: AuthUser) {
+    return this.flightBookingsService.createHold(dto, user);
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Add passenger details to a held flight booking' })
+  createBooking(@Body() dto: CreateFlightBookingDto, @CurrentUser() user: AuthUser) {
+    return this.flightBookingsService.createBooking(dto, user);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List the current user flight bookings' })
+  getMyBookings(@CurrentUser() user: AuthUser) {
+    return this.flightBookingsService.getMyBookings(user.userId);
+  }
+
+  @Get(':id/e-ticket')
+  @ApiOperation({ summary: 'Get the e-ticket for a confirmed booking' })
+  getETicket(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.flightBookingsService.getETicket(id, user.userId);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get one flight booking owned by the current user' })
+  getBooking(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.flightBookingsService.getBooking(id, user.userId);
+  }
+
+  @Post(':id/cancel')
+  @ApiOperation({ summary: 'Cancel a flight booking using the airline cancellation policy' })
+  cancelBooking(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.flightBookingsService.cancelBooking(id, user.userId);
+  }
+}
+
+
+========== src/flight-bookings/flight-bookings.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { FlightsModule } from '../flights/flights.module';
+import { FlightBooking, FlightBookingSchema } from './schemas/flight-booking.schema';
+import { FlightBookingsController } from './flight-bookings.controller';
+import { FlightBookingsService } from './flight-bookings.service';
+
+@Module({
+  imports: [
+    FlightsModule,
+    MongooseModule.forFeature([{ name: FlightBooking.name, schema: FlightBookingSchema }]),
+  ],
+  controllers: [FlightBookingsController],
+  providers: [FlightBookingsService],
+  exports: [FlightBookingsService],
+})
+export class FlightBookingsModule {}
+
+
+========== src/flight-bookings/flight-bookings.service.spec.ts ==========
+import { NotFoundException } from '@nestjs/common';
+import { FlightBookingsService } from './flight-bookings.service';
+import { FlightBookingStatus } from './schemas/flight-booking.schema';
+
+describe('FlightBookingsService', () => {
+  const userId = '64f000000000000000000001';
+  const bookingId = '64f000000000000000000002';
+
+  let service: FlightBookingsService;
+  let bookings: {
+    findOneAndUpdate: jest.Mock;
+    findOne: jest.Mock;
+  };
+
+  beforeEach(() => {
+    bookings = {
+      findOneAndUpdate: jest.fn(),
+      findOne: jest.fn(),
+    };
+
+    service = new FlightBookingsService(
+      bookings as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+  });
+
+  it('confirms only a pending-payment booking with an active hold', async () => {
+    const confirmedBooking = {
+      _id: bookingId,
+      status: FlightBookingStatus.CONFIRMED,
+    };
+    bookings.findOneAndUpdate.mockResolvedValue(confirmedBooking);
+
+    const result = await service.confirm(bookingId);
+
+    expect(bookings.findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: bookingId,
+        status: FlightBookingStatus.PENDING_PAYMENT,
+        holdExpiresAt: { $gt: expect.any(Date) },
+      },
+      {
+        $set: {
+          status: FlightBookingStatus.CONFIRMED,
+          confirmedAt: expect.any(Date),
+        },
+        $unset: { holdExpiresAt: 1 },
+      },
+      { new: true },
+    );
+    expect(result).toBe(confirmedBooking);
+  });
+
+  it('rejects confirmation when the booking is not awaiting payment or its hold expired', async () => {
+    bookings.findOneAndUpdate.mockResolvedValue(null);
+
+    await expect(service.confirm(bookingId)).rejects.toThrow(
+      'Booking is not awaiting payment or its hold has expired',
+    );
+  });
+
+  it('returns a booking only when it belongs to the requesting user', async () => {
+    const ownedBooking = { _id: bookingId, userId };
+    const query = {
+      populate: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(ownedBooking),
+    };
+    bookings.findOne.mockReturnValue(query);
+
+    const result = await service.getBooking(bookingId, userId);
+
+    expect(bookings.findOne).toHaveBeenCalledWith({
+      _id: bookingId,
+      userId,
+    });
+    expect(query.populate).toHaveBeenCalledWith('flightId');
+    expect(result).toBe(ownedBooking);
+  });
+
+  it('does not expose another user booking', async () => {
+    const query = {
+      populate: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(null),
+    };
+    bookings.findOne.mockReturnValue(query);
+
+    await expect(service.getBooking(bookingId, userId)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+
+    expect(bookings.findOne).toHaveBeenCalledWith({
+      _id: bookingId,
+      userId,
+    });
+  });
+
+  it('rejects an e-ticket request unless a confirmed booking belongs to the user', async () => {
+    const query = {
+      populate: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(null),
+    };
+    bookings.findOne.mockReturnValue(query);
+
+    await expect(service.getETicket(bookingId, userId)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+
+    expect(bookings.findOne).toHaveBeenCalledWith({
+      _id: bookingId,
+      userId,
+      status: FlightBookingStatus.CONFIRMED,
+    });
+  });
+});
+
+
+========== src/flight-bookings/flight-bookings.service.ts ==========
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { Connection, Model, Types } from 'mongoose';
+import { randomUUID } from 'crypto';
+import { AuthUser } from '../common/auth-user.interface';
+import { Airline, AirlineDocument } from '../flights/schemas/airline.schema';
+import { Flight, FlightDocument } from '../flights/schemas/flight.schema';
+import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
+import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
+import {
+  FlightBooking,
+  FlightBookingDocument,
+  FlightBookingStatus,
+} from './schemas/flight-booking.schema';
+
+@Injectable()
+export class FlightBookingsService {
+  // The hold duration can be changed without changing code.
+  private readonly holdDurationMinutes = Math.max(
+    1,
+    Number(process.env.FLIGHT_HOLD_DURATION_MINUTES ?? 15) || 15,
+  );
+
+  constructor(
+    @InjectModel(FlightBooking.name)
+    private readonly bookings: Model<FlightBookingDocument>,
+    @InjectModel(Flight.name)
+    private readonly flights: Model<FlightDocument>,
+    @InjectModel(Airline.name)
+    private readonly airlines: Model<AirlineDocument>,
+    @InjectConnection()
+    private readonly connection: Connection,
+  ) {}
+
+  async createHold(dto: CreateFlightHoldDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(dto.flightId)) {
+      throw new BadRequestException('Invalid flight id');
+    }
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + this.holdDurationMinutes * 60_000);
+    const session = await this.connection.startSession();
+    let result: FlightBookingDocument | null = null;
+
+    try {
+      await session.withTransaction(async () => {
+        const flight = await this.flights.findOneAndUpdate(
+          {
+            _id: dto.flightId,
+            departureAt: { $gt: now },
+            status: { $ne: 'CANCELLED' },
+            cabins: {
+              $elemMatch: {
+                cabinId: dto.cabinId,
+                availableSeats: { $gte: dto.passengerCount },
+              },
+            },
+          },
+          { $inc: { 'cabins.$.availableSeats': -dto.passengerCount } },
+          { new: true, session },
+        );
+        if (!flight) {
+          throw new ConflictException('Flight or cabin unavailable, or not enough seats');
+        }
+        const cabin = flight.cabins.find((item) => item.cabinId === dto.cabinId);
+        if (!cabin) throw new NotFoundException('Cabin not found');
+
+        const [booking] = await this.bookings.create(
+          [{
+            userId: new Types.ObjectId(user.userId),
+            flightId: flight._id,
+            cabinId: cabin.cabinId,
+            cabin: cabin.cabin,
+            passengerCount: dto.passengerCount,
+            unitPrice: cabin.price,
+            agreedPrice: cabin.price * dto.passengerCount,
+            bookingReference: `A7F-${randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`,
+            status: FlightBookingStatus.HELD,
+            holdExpiresAt: expiresAt,
+            passengers: [],
+          }],
+          { session },
+        );
+        result = booking;
+      });
+    } finally {
+      await session.endSession();
+    }
+    return {
+      message: 'Seats held successfully',
+      hold: result,
+      expiresAt,
+      holdDurationMinutes: this.holdDurationMinutes,
+    };
+  }
+
+  async createBooking(dto: CreateFlightBookingDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(dto.holdId)) {
+      throw new BadRequestException('Invalid hold id');
+    }
+    const booking = await this.bookings.findOneAndUpdate(
+      {
+        _id: dto.holdId,
+        userId: user.userId,
+        status: FlightBookingStatus.HELD,
+        holdExpiresAt: { $gt: new Date() },
+        passengerCount: dto.passengers.length,
+      },
+      {
+        $set: {
+          passengers: dto.passengers.map((passenger) => ({
+            ...passenger,
+            dateOfBirth: new Date(passenger.dateOfBirth),
+            baggage: {
+              checkedBags: passenger.baggage?.checkedBags ?? 0,
+              cabinBags: passenger.baggage?.cabinBags ?? 1,
+              extraBaggageKg: passenger.baggage?.extraBaggageKg ?? 0,
+            },
+          })),
+          status: FlightBookingStatus.PENDING_PAYMENT,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!booking) {
+      const hold = await this.bookings.findOne({ _id: dto.holdId, userId: user.userId });
+      if (!hold) throw new NotFoundException('Flight hold not found');
+      if (hold.passengerCount !== dto.passengers.length) {
+        throw new BadRequestException('Passenger details count must match the held seat count');
+      }
+      throw new ConflictException('This hold is no longer active or has already been used');
+    }
+    return {
+      message: 'Passenger details saved. Booking is awaiting payment confirmation.',
+      booking,
+    };
+  }
+
+  async getMyBookings(userId: string) {
+    return this.bookings.find({ userId }).sort({ createdAt: -1 }).populate('flightId').lean();
+  }
+
+  async getBooking(id: string, userId: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
+    const booking = await this.bookings.findOne({ _id: id, userId }).populate('flightId').lean();
+    if (!booking) throw new NotFoundException('Flight booking not found');
+    return booking;
+  }
+
+  async getETicket(id: string, userId: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
+    const booking = await this.bookings.findOne({
+      _id: id,
+      userId,
+      status: FlightBookingStatus.CONFIRMED,
+    }).populate('flightId').lean();
+    if (!booking) {
+      throw new NotFoundException('Confirmed flight booking not found');
+    }
+    return {
+      ticketType: 'E-TICKET',
+      bookingReference: booking.bookingReference,
+      passengerNames: booking.passengers.map((p) => `${p.firstName} ${p.lastName}`),
+      cabin: booking.cabin,
+      passengerCount: booking.passengerCount,
+      agreedPrice: booking.agreedPrice,
+      flight: booking.flightId,
+      issuedAt: booking.confirmedAt,
+    };
+  }
+
+  async confirm(bookingId: string) {
+    if (!Types.ObjectId.isValid(bookingId)) throw new BadRequestException('Invalid booking id');
+    const booking = await this.bookings.findOneAndUpdate(
+      {
+        _id: bookingId,
+        status: FlightBookingStatus.PENDING_PAYMENT,
+        holdExpiresAt: { $gt: new Date() },
+      },
+      { $set: { status: FlightBookingStatus.CONFIRMED, confirmedAt: new Date() }, $unset: { holdExpiresAt: 1 } },
+      { new: true },
+    );
+    if (!booking) throw new ConflictException('Booking is not awaiting payment or its hold has expired');
+    return booking;
+  }
+
+  async cancel(bookingId: string) {
+    return this.cancelById(bookingId);
+  }
+
+  async cancelBooking(id: string, userId: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
+    const booking = await this.bookings.findOne({ _id: id, userId });
+    if (!booking) throw new NotFoundException('Flight booking not found');
+    return this.cancelById(id);
+  }
+
+  private async cancelById(id: string) {
+    const session = await this.connection.startSession();
+    let cancelled: FlightBookingDocument | null = null;
+    try {
+      await session.withTransaction(async () => {
+        const booking = await this.bookings.findById(id).session(session);
+        if (!booking) throw new NotFoundException('Flight booking not found');
+        if ([FlightBookingStatus.CANCELLED, FlightBookingStatus.EXPIRED].includes(booking.status)) {
+          cancelled = booking;
+          return;
+        }
+        const wasConfirmed = booking.status === FlightBookingStatus.CONFIRMED;
+        if (wasConfirmed) {
+          const flight = await this.flights.findById(booking.flightId).session(session);
+          if (!flight) throw new NotFoundException('Flight not found');
+          const airline = await this.airlines.findById(flight.airlineId).session(session);
+          const policy = (airline?.cancellationPolicy ?? {}) as Record<string, unknown>;
+          const refundable = policy.refundable === true;
+          const deadlineHours = Number(policy.deadlineHours ?? 0);
+          const fee = Number(policy.fee ?? 0);
+          const deadline = new Date(flight.departureAt.getTime() - deadlineHours * 3_600_000);
+          const eligibleForRefund = refundable && new Date() <= deadline;
+          booking.refundAmount = eligibleForRefund
+            ? Math.max(0, booking.agreedPrice - fee)
+            : 0;
+          booking.cancellationPolicySnapshot = {
+            ...policy,
+            evaluatedAt: new Date(),
+            deadline,
+            eligibleForRefund,
+          };
+        } else if (![FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT].includes(booking.status)) {
+          throw new BadRequestException('This booking cannot be cancelled');
+        }
+
+        const flightUpdate = await this.flights.updateOne(
+          { _id: booking.flightId, 'cabins.cabinId': booking.cabinId },
+          { $inc: { 'cabins.$.availableSeats': booking.passengerCount } },
+          { session },
+        );
+        if (!flightUpdate.matchedCount) throw new NotFoundException('Flight cabin not found');
+        booking.status = FlightBookingStatus.CANCELLED;
+        booking.cancelledAt = new Date();
+        if (!wasConfirmed) booking.refundAmount = 0;
+        await booking.save({ session });
+        cancelled = booking;
+      });
+    } finally {
+      await session.endSession();
+    }
+    return cancelled;
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async expireHolds() {
+    const now = new Date();
+    const expired = await this.bookings.find({
+      status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
+      holdExpiresAt: { $lte: now },
+    }).limit(100).lean();
+
+    for (const item of expired) {
+      const session = await this.connection.startSession();
+      try {
+        await session.withTransaction(async () => {
+          const claimed = await this.bookings.findOneAndUpdate(
+            { _id: item._id, status: item.status, holdExpiresAt: { $lte: now } },
+            { $set: { status: FlightBookingStatus.EXPIRED } },
+            { new: true, session },
+          );
+          if (!claimed) return;
+          await this.flights.updateOne(
+            { _id: claimed.flightId, 'cabins.cabinId': claimed.cabinId },
+            { $inc: { 'cabins.$.availableSeats': claimed.passengerCount } },
+            { session },
+          );
+        });
+      } finally {
+        await session.endSession();
+      }
+    }
+  }
+}
+
+
+========== src/flight-bookings/schemas/flight-booking.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export type FlightBookingDocument = HydratedDocument<FlightBooking>;
+
+export enum FlightBookingStatus {
+  HELD = 'HELD',
+  PENDING_PAYMENT = 'PENDING_PAYMENT',
+  CONFIRMED = 'CONFIRMED',
+  CANCELLED = 'CANCELLED',
+  EXPIRED = 'EXPIRED',
+}
+
+@Schema({ _id: false })
+export class PassengerBaggage {
+  @Prop({ type: Number, min: 0, default: 0 }) checkedBags: number;
+  @Prop({ type: Number, min: 0, default: 1 }) cabinBags: number;
+  @Prop({ type: Number, min: 0, default: 0 }) extraBaggageKg: number;
+}
+export const PassengerBaggageSchema = SchemaFactory.createForClass(PassengerBaggage);
+
+@Schema({ _id: false })
+export class FlightPassenger {
+  @Prop({ required: true, trim: true }) firstName: string;
+  @Prop({ required: true, trim: true }) lastName: string;
+  @Prop({ required: true, enum: ['ADULT', 'CHILD', 'INFANT'] }) passengerType: string;
+  @Prop({ required: true, type: Date }) dateOfBirth: Date;
+  @Prop({ required: true, trim: true }) passportNumber: string;
+  @Prop({ type: PassengerBaggageSchema, default: {} }) baggage: PassengerBaggage;
+}
+export const FlightPassengerSchema = SchemaFactory.createForClass(FlightPassenger);
+
+@Schema({ timestamps: true })
+export class FlightBooking {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true }) userId: Types.ObjectId;
+  @Prop({ type: Types.ObjectId, ref: 'Flight', required: true, index: true }) flightId: Types.ObjectId;
+  @Prop({ required: true, trim: true }) cabinId: string;
+  @Prop({ required: true, enum: ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'] }) cabin: string;
+  @Prop({ type: [FlightPassengerSchema], default: [] }) passengers: FlightPassenger[];
+  @Prop({ required: true, min: 1 }) passengerCount: number;
+  @Prop({ required: true, min: 0 }) unitPrice: number;
+  @Prop({ required: true, min: 0 }) agreedPrice: number;
+  @Prop({ required: true, unique: true, index: true, trim: true }) bookingReference: string;
+  @Prop({ required: true, enum: FlightBookingStatus, default: FlightBookingStatus.HELD, index: true }) status: FlightBookingStatus;
+  @Prop({ type: Date, index: true }) holdExpiresAt?: Date;
+  @Prop({ type: Date }) confirmedAt?: Date;
+  @Prop({ type: Date }) cancelledAt?: Date;
+  @Prop({ type: Number, min: 0, default: 0 }) refundAmount: number;
+  @Prop({ type: Object }) cancellationPolicySnapshot?: Record<string, unknown>;
+}
+export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);
+FlightBookingSchema.index({ userId: 1, createdAt: -1 });
+FlightBookingSchema.index({ status: 1, holdExpiresAt: 1 });
+
+
+========== src/flights/flights.service.ts ==========
+import {
+  BadRequestException, ConflictException, ForbiddenException, Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Airline, AirlineDocument } from './schemas/airline.schema';
+import { CabinInventory, Flight, FlightDocument } from './schemas/flight.schema';
+import { Airport, AirportDocument } from './schemas/reference-data.schema';
+import { AuthUser } from '../common/auth-user.interface';
+import { CreateAirlineDto, UpdateAirlineDto } from './dto/airline.dto';
+import { CreateFlightDto, UpdateCabinDto, UpdateFlightDto } from './dto/flight.dto';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import { Role } from '../common/role.enum';
+
+@Injectable()
+export class FlightsService {
+  constructor(
+    @InjectModel(Airline.name) private readonly airlines: Model<AirlineDocument>,
+    @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
+    @InjectModel(Airport.name) private readonly airports: Model<AirportDocument>,
+  ) {}
+
+  private async airlineAccess(airlineId: string, user: AuthUser) {
+    if (user.role === Role.ADMIN) return;
+    if (user.role !== Role.AIRLINE_MOD || user.providerId !== airlineId) {
+      throw new ForbiddenException('You can manage only your assigned airline');
+    }
+  }
+  private async flightAccess(flight: FlightDocument, user: AuthUser) {
+    await this.airlineAccess(flight.airlineId.toString(), user);
+  }
+
+  async createAirline(dto: CreateAirlineDto) {
+    try { return await this.airlines.create(dto); }
+    catch (e) {
+      if ((e as { code?: number }).code === 11000) throw new ConflictException('Airline code already exists');
+      throw e;
+    }
+  }
+  async getAirline(id: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid airline id');
+    const airline = await this.airlines.findById(id).lean();
+    if (!airline) throw new NotFoundException('Airline not found');
+    return airline;
+  }
+  async updateAirline(id: string, dto: UpdateAirlineDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid airline id');
+    await this.airlineAccess(id, user);
+    try {
+      const airline = await this.airlines.findByIdAndUpdate(id, { $set: dto }, { new: true, runValidators: true });
+      if (!airline) throw new NotFoundException('Airline not found');
+      return airline;
+    } catch (e) {
+      if ((e as { code?: number }).code === 11000) throw new ConflictException('Airline code already exists');
+      throw e;
+    }
+  }
+
+  async listAirports(query: PaginationQueryDto & { search?: string; countryId?: string; cityId?: string }) {
+    const filter: Record<string, unknown> = {};
+    if (query.search) filter.$or = [
+      { name: { $regex: query.search, $options: 'i' } },
+      { iataCode: { $regex: query.search, $options: 'i' } },
+    ];
+    if (query.countryId) filter.countryId = query.countryId;
+    if (query.cityId) filter.cityId = query.cityId;
+    const page = query.page || 1, limit = query.limit || 10;
+    const [items, total] = await Promise.all([
+      this.airports.find(filter).sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+      this.airports.countDocuments(filter),
+    ]);
+    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+
+  async createFlight(dto: CreateFlightDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(dto.airlineId)) throw new BadRequestException('Invalid airline id');
+    await this.airlineAccess(dto.airlineId, user);
+    const airline = await this.airlines.findById(dto.airlineId);
+    if (!airline || !airline.isActive) throw new NotFoundException('Active airline not found');
+    const departure = new Date(dto.departureAt), arrival = new Date(dto.arrivalAt);
+    if (arrival <= departure) throw new BadRequestException('Arrival must be after departure');
+    const [from, to] = await Promise.all([
+      this.airports.findOne({ iataCode: dto.departureAirportCode.toUpperCase() }),
+      this.airports.findOne({ iataCode: dto.arrivalAirportCode.toUpperCase() }),
+    ]);
+    if (!from || !to) throw new BadRequestException('Departure and arrival airports must exist in reference data');
+    if (from.iataCode === to.iataCode) throw new BadRequestException('Departure and arrival airports must differ');
+    const cabins = dto.cabins.map(c => ({
+      ...c, cabinId: c.cabinId, availableSeats: c.totalSeats,
+    }));
+    return this.flights.create({
+      ...dto, departureAirportCode: from.iataCode, arrivalAirportCode: to.iataCode,
+      departureAt: departure, arrivalAt: arrival, cabins,
+    });
+  }
+
+  async search(query: Record<string, string | undefined>) {
+    const {
+      from, to, departureDate, returnDate, tripType = 'one-way', cabin,
+      adults = '1', children = '0', infants = '0', minPrice, maxPrice,
+      sort = 'departureAt', order = 'asc', page = '1', limit = '10',
+    } = query;
+    if (!from || !to || !departureDate) throw new BadRequestException('from, to and departureDate are required');
+    if (from.toUpperCase() === to.toUpperCase()) throw new BadRequestException('Origin and destination must differ');
+    if (!['one-way', 'round-trip'].includes(tripType)) throw new BadRequestException('tripType must be one-way or round-trip');
+    if (tripType === 'round-trip' && !returnDate) throw new BadRequestException('returnDate is required for round-trip');
+    const counts = [adults, children, infants].map(Number);
+    if (counts.some(n => !Number.isInteger(n) || n < 0) || counts[0] < 1) throw new BadRequestException('Passenger counts are invalid');
+    const passengers = counts.reduce((a, b) => a + b, 0);
+    const start = new Date(departureDate), end = new Date(departureDate);
+    if (Number.isNaN(start.getTime())) throw new BadRequestException('Invalid departureDate');
+    end.setUTCDate(end.getUTCDate() + 1);
+    const filter: Record<string, unknown> = {
+      departureAirportCode: from.toUpperCase(), arrivalAirportCode: to.toUpperCase(),
+      departureAt: { $gte: start, $lt: end }, status: { $ne: 'CANCELLED' },
+    };
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      const price: Record<string, number> = {};
+      if (minPrice !== undefined) price.$gte = Number(minPrice);
+      if (maxPrice !== undefined) price.$lte = Number(maxPrice);
+      if (Object.values(price).some(n => !Number.isFinite(n) || n < 0)) throw new BadRequestException('Invalid price range');
+      filter['cabins.price'] = price;
+    }
+    const pageNo = Math.max(1, Number(page)), pageSize = Math.min(100, Math.max(1, Number(limit)));
+    const allowedSort = ['departureAt', 'arrivalAt', 'flightNumber', 'price'];
+    if (!allowedSort.includes(sort)) throw new BadRequestException('Unsupported sort field');
+    const direction = order === 'desc' ? -1 : 1;
+    const docs = await this.flights.find(filter).sort({ [sort]: direction }).lean();
+    let filtered = docs.map(f => ({
+      ...f,
+      cabins: f.cabins.filter(c => (!cabin || c.cabin === cabin.toUpperCase()) && c.availableSeats >= passengers
+        && (minPrice === undefined || c.price >= Number(minPrice))
+        && (maxPrice === undefined || c.price <= Number(maxPrice))),
+    })).filter(f => f.cabins.length > 0);
+    const total = filtered.length;
+    const items = filtered.slice((pageNo - 1) * pageSize, pageNo * pageSize);
+    let returnFlights: any[] = [];
+    if (tripType === 'round-trip') {
+      const retStart = new Date(returnDate!); const retEnd = new Date(retStart); retEnd.setUTCDate(retEnd.getUTCDate() + 1);
+      if (Number.isNaN(retStart.getTime()) || retStart < end) throw new BadRequestException('returnDate must be a valid date after departureDate');
+      const ret = await this.flights.find({
+        departureAirportCode: to.toUpperCase(), arrivalAirportCode: from.toUpperCase(),
+        departureAt: { $gte: retStart, $lt: retEnd }, status: { $ne: 'CANCELLED' },
+        ...(cabin ? { 'cabins.cabin': cabin.toUpperCase() } : {}),
+      }).sort({ [sort]: direction }).lean();
+      returnFlights = ret.map(f => ({ ...f, cabins: f.cabins.filter(c => c.availableSeats >= passengers && (!cabin || c.cabin === cabin.toUpperCase()) && (minPrice === undefined || c.price >= Number(minPrice)) && (maxPrice === undefined || c.price <= Number(maxPrice))) })).filter(f => f.cabins.length);
+      if (sort === 'price') returnFlights = returnFlights.sort((a, b) => direction * (Math.min(...a.cabins.map((c: CabinInventory) => c.price)) - Math.min(...b.cabins.map((c: CabinInventory) => c.price))));
+    }
+    return { items, returnFlights, total, page: pageNo, limit: pageSize, pages: Math.ceil(total / pageSize), tripType };
+  }
+
+  async getFlight(id: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id).populate('airlineId', 'name code').lean();
+    if (!flight) throw new NotFoundException('Flight not found');
+    return flight;
+  }
+  async updateFlight(id: string, dto: UpdateFlightDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const existing = await this.flights.findById(id);
+    if (!existing) throw new NotFoundException('Flight not found');
+    await this.flightAccess(existing, user);
+    const update = { ...dto } as Record<string, unknown>;
+    if (dto.departureAirportCode || dto.arrivalAirportCode) {
+      const [from, to] = await Promise.all([
+        this.airports.findOne({ iataCode: (dto.departureAirportCode ?? existing.departureAirportCode).toUpperCase() }),
+        this.airports.findOne({ iataCode: (dto.arrivalAirportCode ?? existing.arrivalAirportCode).toUpperCase() }),
+      ]);
+      if (!from || !to) throw new BadRequestException('Departure and arrival airports must exist in reference data');
+      if (from.iataCode === to.iataCode) throw new BadRequestException('Departure and arrival airports must differ');
+      update.departureAirportCode = from.iataCode;
+      update.arrivalAirportCode = to.iataCode;
+    }
+    if (dto.departureAt) update.departureAt = new Date(dto.departureAt);
+    if (dto.arrivalAt) update.arrivalAt = new Date(dto.arrivalAt);
+    const departure = (update.departureAt as Date) || existing.departureAt;
+    const arrival = (update.arrivalAt as Date) || existing.arrivalAt;
+    if (arrival <= departure) throw new BadRequestException('Arrival must be after departure');
+    return this.flights.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
+  }
+  async cancelFlight(id: string, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    if (flight.status === 'CANCELLED') return flight;
+    flight.status = 'CANCELLED';
+    return flight.save();
+  }
+  async addCabin(id: string, dto: any, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    if (flight.cabins.some(c => c.cabinId === dto.cabinId)) throw new ConflictException('Cabin id already exists');
+    flight.cabins.push({ ...dto, availableSeats: dto.totalSeats } as never);
+    return flight.save();
+  }
+  async updateCabin(id: string, cabinId: string, dto: UpdateCabinDto, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    const cabin = flight.cabins.find(c => c.cabinId === cabinId);
+    if (!cabin) throw new NotFoundException('Cabin not found');
+    if (dto.totalSeats !== undefined) {
+      const occupied = cabin.totalSeats - cabin.availableSeats;
+      if (dto.totalSeats < occupied) throw new BadRequestException('Total seats cannot be less than already occupied seats');
+      cabin.availableSeats = dto.availableSeats ?? dto.totalSeats - occupied;
+      cabin.totalSeats = dto.totalSeats;
+    } else if (dto.availableSeats !== undefined) {
+      if (dto.availableSeats > cabin.totalSeats) throw new BadRequestException('Available seats cannot exceed total seats');
+      cabin.availableSeats = dto.availableSeats;
+    }
+    if (dto.price !== undefined) cabin.price = dto.price;
+    if (dto.cabin !== undefined) cabin.cabin = dto.cabin;
+    return flight.save();
+  }
+  async bookings(id: string, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    // Booking schema belongs to the flight-booking feature; this endpoint returns the scoped flight summary.
+    return { flightId: id, message: 'Booking records are provided by the Flight Bookings module.' };
+  }
+  async passengerExport(id: string, user: AuthUser) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
+    const flight = await this.flights.findById(id);
+    if (!flight) throw new NotFoundException('Flight not found');
+    await this.flightAccess(flight, user);
+    return 'bookingReference,passengerName,passengerType,cabin\r\n';
+  }
+}
+
+
+========== src/flights/schemas/airline.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
+
+export type AirlineDocument = HydratedDocument<Airline>;
+
+@Schema({ timestamps: true })
+export class Airline {
+  @Prop({ required: true, trim: true }) name: string;
+  @Prop({ required: true, unique: true, uppercase: true, trim: true, index: true }) code: string;
+  @Prop({ trim: true }) country?: string;
+  @Prop({ trim: true }) description?: string;
+  @Prop({ trim: true }) logoUrl?: string;
+  @Prop({ type: Object, default: { checkedBaggageKg: 0, cabinBaggageKg: 0, extraBaggagePrice: 0 } })
+  baggagePolicy: Record<string, unknown>;
+  @Prop({ type: Object, default: { refundable: false, deadlineHours: 0, fee: 0 } })
+  cancellationPolicy: Record<string, unknown>;
+  @Prop({ default: true, index: true }) isActive: boolean;
+}
+export const AirlineSchema = SchemaFactory.createForClass(Airline);
+
+
+========== src/flights/schemas/flight.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
+
+export type FlightDocument = HydratedDocument<Flight>;
+
+@Schema({ _id: true })
+export class CabinInventory {
+  @Prop({ required: true, trim: true }) cabinId: string;
+  @Prop({ required: true, enum: ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'] }) cabin: string;
+  @Prop({ required: true, min: 0 }) price: number;
+  @Prop({ required: true, min: 0 }) totalSeats: number;
+  @Prop({ required: true, min: 0 }) availableSeats: number;
+}
+export const CabinInventorySchema = SchemaFactory.createForClass(CabinInventory);
+
+@Schema({ timestamps: true })
+export class Flight {
+  @Prop({ type: Types.ObjectId, ref: 'Airline', required: true, index: true }) airlineId: Types.ObjectId;
+  @Prop({ required: true, trim: true, index: true }) flightNumber: string;
+  @Prop({ required: true, trim: true, uppercase: true, index: true }) departureAirportCode: string;
+  @Prop({ required: true, trim: true, uppercase: true, index: true }) arrivalAirportCode: string;
+  @Prop({ required: true, type: Date, index: true }) departureAt: Date;
+  @Prop({ required: true, type: Date, index: true }) arrivalAt: Date;
+  @Prop({ type: [CabinInventorySchema], default: [] }) cabins: CabinInventory[];
+  @Prop({ type: String, enum: ['SCHEDULED', 'DELAYED', 'CANCELLED'], default: 'SCHEDULED', index: true }) status: string;
+  @Prop({ trim: true }) aircraft?: string;
+}
+export const FlightSchema = SchemaFactory.createForClass(Flight);
+FlightSchema.index({ departureAirportCode: 1, arrivalAirportCode: 1, departureAt: 1, status: 1 });
+
+
+========== src/hotels/hotels.service.spec.ts ==========
+
+import { HotelsService } from './hotels.service';
+import {
+  HotelBookingStatus,
+  HotelPaymentStatus,
+} from './schemas/hotel-booking.schema';
+import { RoomNightStatus } from './schemas/room-night.schema';
+
+describe('HotelsService - automatic hold expiration', () => {
+  let service: HotelsService;
+
+  const bookingId = 'expired-booking-123';
+
+  const booking = {
+    _id: bookingId,
+    bookingStatus: HotelBookingStatus.PENDING_PAYMENT,
+    paymentStatus: HotelPaymentStatus.PENDING,
+    holdExpiresAt: new Date(Date.now() - 60_000),
+    save: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const bookingQuery = {
+    select: jest.fn().mockReturnThis(),
+    session: jest.fn().mockReturnThis(),
+    exec: jest.fn(),
+  };
+
+  const roomNightQuery = {
+    updateMany: jest.fn(),
+  };
+
+  const session = {
+    withTransaction: jest.fn(),
+    endSession: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const hotelBookingModel = {
+    find: jest.fn(() => bookingQuery),
+    findOne: jest.fn(() => bookingQuery),
+  };
+
+  const roomNightModel = {
+    updateMany: jest.fn(),
+  };
+
+  const connection = {
+    startSession: jest.fn().mockResolvedValue(session),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    service = new HotelsService(
+      {} as any,
+      {} as any,
+      roomNightModel as any,
+      {} as any,
+      hotelBookingModel as any,
+      connection as any,
+    );
+
+    booking.bookingStatus = HotelBookingStatus.PENDING_PAYMENT;
+    booking.paymentStatus = HotelPaymentStatus.PENDING;
+
+    bookingQuery.exec
+      .mockResolvedValueOnce([{ _id: bookingId }])
+      .mockResolvedValueOnce(booking);
+
+    session.withTransaction.mockImplementation(
+      async (callback: () => Promise<void>) => callback(),
+    );
+  });
+
+  it('should release expired rooms and mark the booking as expired', async () => {
+    await service.releaseExpiredHolds();
+
+    expect(hotelBookingModel.find).toHaveBeenCalledWith({
+      bookingStatus: HotelBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: expect.objectContaining({
+        $lte: expect.any(Date),
+      }),
+    });
+
+    expect(roomNightModel.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        holdBookingId: bookingId,
+        status: RoomNightStatus.HELD,
+      }),
+      expect.objectContaining({
+        $set: { status: RoomNightStatus.AVAILABLE },
+      }),
+      { session },
+    );
+
+    expect(booking.bookingStatus).toBe(HotelBookingStatus.EXPIRED);
+    expect(booking.paymentStatus).toBe(HotelPaymentStatus.FAILED);
+    expect(booking.save).toHaveBeenCalledWith({ session });
+    expect(session.endSession).toHaveBeenCalled();
+  });
+
+  it('should do nothing when there are no expired bookings', async () => {
+    bookingQuery.exec.mockReset().mockResolvedValueOnce([]);
+
+    await service.releaseExpiredHolds();
+
+    expect(connection.startSession).not.toHaveBeenCalled();
+    expect(roomNightModel.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+
+========== src/hotels/hotels.service.ts ==========
+
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
+
+import { InjectModel, InjectConnection } from '@nestjs/mongoose';
+import { Connection, Model } from 'mongoose';
+
+import { Hotel, HotelDocument, HotelStatus } from './schemas/hotel.schema';
+import { Room, RoomDocument, RoomStatus } from './schemas/room.schema';
+
+import {
+  RoomNight,
+  RoomNightDocument,
+  RoomNightStatus,
+} from './schemas/room-night.schema';
+
+import {
+  HotelPolicy,
+  HotelPolicyDocument,
+} from './schemas/hotel-policy.schema';
+
+import {
+  HotelBooking,
+  HotelBookingDocument,
+  HotelBookingStatus,
+  HotelPaymentStatus,
+} from './schemas/hotel-booking.schema';
+
+import { SearchAvailableRoomsDto } from './dto/search-available-rooms.dto';
+import { CreateHotelDto } from './dto/create-hotel.dto';
+import { UpdateHotelDto } from './dto/update-hotel.dto';
+import { CreateRoomDto } from './dto/create-room.dto';
+import { UpdateRoomDto } from './dto/update-room.dto';
+import { ManageAvailabilityDto } from './dto/manage-availability.dto';
+import { UpdateHotelPolicyDto } from './dto/update-hotel-policy.dto';
+import { SearchHotelsDto } from './dto/search-hotels.dto';
+import { CreateHotelBookingDto } from './dto/create-hotel-booking.dto';
+import { Cron, CronExpression } from '@nestjs/schedule';
+
+@Injectable()
+export class HotelsService {
+  constructor(
+    @InjectModel(Hotel.name)
+    private readonly hotelModel: Model<HotelDocument>,
+
+    @InjectModel(Room.name)
+    private readonly roomModel: Model<RoomDocument>,
+
+    @InjectModel(RoomNight.name)
+    private readonly roomNightModel: Model<RoomNightDocument>,
+
+    @InjectModel(HotelPolicy.name)
+    private readonly hotelPolicyModel: Model<HotelPolicyDocument>,
+
+    @InjectModel(HotelBooking.name)
+    private readonly hotelBookingModel: Model<HotelBookingDocument>,
+
+    @InjectConnection()
+    private readonly connection: Connection,
+  ) {}
+
+  async create(dto: CreateHotelDto, ownerId: string) {
+    return this.hotelModel.create({ ...dto, ownerId });
+  }
+
+  async findAll() {
+    return this.hotelModel.find().exec();
+  }
+
+  async findById(id: string) {
+    const hotel = await this.hotelModel.findById(id).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    return hotel;
+  }
+
+  async updateHotel(id: string, dto: UpdateHotelDto) {
+    const hotel = await this.hotelModel.findByIdAndUpdate(
+      id,
+      { $set: dto },
+      { returnDocument: 'after', runValidators: true },
+    ).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    return hotel;
+  }
+
+  async addRoom(hotelId: string, createRoomDto: CreateRoomDto) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    return this.roomModel.create({
+      ...createRoomDto,
+      hotelId: hotel._id,
+    });
+  }
+
+  async updateRoom(
+    hotelId: string,
+    roomId: string,
+    updateRoomDto: UpdateRoomDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const room = await this.roomModel.findOneAndUpdate(
+      { _id: roomId, hotelId: hotel._id },
+      { $set: updateRoomDto },
+      { returnDocument: 'after', runValidators: true },
+    ).exec();
+
+    if (!room) {
+      throw new NotFoundException('Room not found in this hotel');
+    }
+
+    return room;
+  }
+
+  async deleteRoom(hotelId: string, roomId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const room = await this.roomModel.findOneAndDelete({
+      _id: roomId,
+      hotelId: hotel._id,
+    }).exec();
+
+    if (!room) {
+      throw new NotFoundException('Room not found in this hotel');
+    }
+
+    return {
+      message: 'Room deleted successfully',
+      deletedRoom: room,
+    };
+  }
+
+  async manageAvailability(
+    hotelId: string,
+    roomId: string,
+    dto: ManageAvailabilityDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const room = await this.roomModel.findOne({
+      _id: roomId,
+      hotelId: hotel._id,
+    }).exec();
+
+    if (!room) {
+      throw new NotFoundException('Room not found in this hotel');
+    }
+
+    if (dto.status === RoomNightStatus.BOOKED) {
+      throw new BadRequestException(
+        'Room availability cannot be manually set to BOOKED',
+      );
+    }
+
+    const uniqueDates = [...new Set(dto.dates)];
+    const results = [];
+
+    for (const dateString of uniqueDates) {
+      const date = new Date(
+        `${dateString.slice(0, 10)}T00:00:00.000Z`,
+      );
+
+      const existingNight = await this.roomNightModel.findOne({
+        roomId: room._id,
+        date,
+      }).exec();
+
+      if (existingNight?.status === RoomNightStatus.BOOKED) {
+        throw new ConflictException(
+          `The room is already booked on ${dateString}`,
+        );
+      }
+
+      const update: Record<string, any> = {
+        status: dto.status,
+      };
+
+      if (dto.pricePerNight !== undefined) {
+        update.pricePerNight = dto.pricePerNight;
+      }
+
+      const night = await this.roomNightModel.findOneAndUpdate(
+        { roomId: room._id, date },
+        {
+          $set: update,
+          $setOnInsert: { roomId: room._id, date },
+        },
+        {
+          returnDocument: 'after',
+          upsert: true,
+          runValidators: true,
+        },
+      ).exec();
+
+      results.push(night);
+    }
+
+    return {
+      message: 'Room availability updated successfully',
+      updatedNights: results,
+    };
+  }
+
+  async getHotelAvailability(hotelId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const rooms = await this.roomModel
+      .find({ hotelId: hotel._id })
+      .exec();
+
+    const roomIds = rooms.map((room) => room._id);
+
+    const availability = await this.roomNightModel
+      .find({ roomId: { $in: roomIds } })
+      .sort({ date: 1 })
+      .exec();
+
+    return {
+      hotelId: hotel._id,
+      totalRooms: rooms.length,
+      availability,
+    };
+  }
+
+  async updateHotelPolicy(
+    hotelId: string,
+    dto: UpdateHotelPolicyDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const policy = await this.hotelPolicyModel.findOneAndUpdate(
+      { hotelId: hotel._id },
+      {
+        $set: dto,
+        $setOnInsert: { hotelId: hotel._id },
+      },
+      {
+        returnDocument: 'after',
+        upsert: true,
+        runValidators: true,
+      },
+    ).exec();
+
+    return {
+      message: 'Hotel policy saved successfully',
+      policy,
+    };
+  }
+
+  async getHotelPolicy(hotelId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const policy = await this.hotelPolicyModel
+      .findOne({ hotelId: hotel._id })
+      .exec();
+
+    if (!policy) {
+      throw new NotFoundException(
+        'No policy has been created for this hotel yet',
+      );
+    }
+
+    return policy;
+  }
+
+  async search(query: SearchHotelsDto) {
+    const checkIn = new Date(
+      `${query.checkIn.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    const checkOut = new Date(
+      `${query.checkOut.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    if (
+      Number.isNaN(checkIn.getTime()) ||
+      Number.isNaN(checkOut.getTime()) ||
+      checkOut <= checkIn
+    ) {
+      throw new BadRequestException(
+        'Check-out date must be after check-in date',
+      );
+    }
+
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException(
+        'Minimum price cannot be greater than maximum price',
+      );
+    }
+
+    const requiredDates: Date[] = [];
+
+    for (
+      const date = new Date(checkIn);
+      date < checkOut;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      requiredDates.push(new Date(date));
+    }
+
+    const hotels = await this.hotelModel.find({
+      city: { $regex: query.destination, $options: 'i' },
+      status: HotelStatus.ACTIVE,
+    }).exec();
+
+    const results = [];
+
+    for (const hotel of hotels) {
+      const rooms = await this.roomModel.find({
+        hotelId: hotel._id,
+        status: RoomStatus.ACTIVE,
+        capacity: { $gte: query.guests },
+      }).exec();
+
+      const availableRooms = [];
+
+      for (const room of rooms) {
+        const roomNights = await this.roomNightModel.find({
+          roomId: room._id,
+          date: { $gte: checkIn, $lt: checkOut },
+        }).sort({ date: 1 }).exec();
+
+        if (
+          roomNights.length !== requiredDates.length ||
+          roomNights.some(
+            (night, index) =>
+              night.status !== RoomNightStatus.AVAILABLE ||
+              night.date.getTime() !== requiredDates[index].getTime(),
+          )
+        ) {
+          continue;
+        }
+
+        const nightlyPrices = roomNights.map(
+          (night) => night.pricePerNight ?? room.pricePerNight,
+        );
+
+        const highestNightlyPrice = Math.max(...nightlyPrices);
+        const lowestNightlyPrice = Math.min(...nightlyPrices);
+
+        if (
+          query.minPrice !== undefined &&
+          highestNightlyPrice < query.minPrice
+        ) {
+          continue;
+        }
+
+        if (
+          query.maxPrice !== undefined &&
+          lowestNightlyPrice > query.maxPrice
+        ) {
+          continue;
+        }
+
+        const roomAmenities = room.amenities.map((item) =>
+          item.toLowerCase(),
+        );
+
+        const hasRequestedAmenities = (query.amenities ?? []).every(
+          (amenity) => roomAmenities.includes(amenity.toLowerCase()),
+        );
+
+        if (!hasRequestedAmenities) {
+          continue;
+        }
+
+        const totalPrice = nightlyPrices.reduce(
+          (total, price) => total + price,
+          0,
+        );
+
+        availableRooms.push({
+          ...room.toObject(),
+          nightlyPrices,
+          totalPrice,
+        });
+      }
+
+      if (availableRooms.length > 0) {
+        const cheapestRoomPrice = Math.min(
+          ...availableRooms.map((room) => room.pricePerNight),
+        );
+
+        results.push({
+          ...hotel.toObject(),
+          availableRooms,
+          cheapestRoomPrice,
+        });
+      }
+    }
+
+    if (query.sortBy === 'price') {
+      results.sort((a, b) =>
+        query.sortOrder === 'desc'
+          ? b.cheapestRoomPrice - a.cheapestRoomPrice
+          : a.cheapestRoomPrice - b.cheapestRoomPrice,
+      );
+    } else {
+      results.sort((a, b) => {
+        const comparison = a.name.localeCompare(b.name);
+
+        return query.sortOrder === 'desc'
+          ? -comparison
+          : comparison;
+      });
+    }
+
+    return {
+      destination: query.destination,
+      checkIn: query.checkIn,
+      checkOut: query.checkOut,
+      guests: query.guests,
+      totalHotels: results.length,
+      hotels: results,
+    };
+  }
+
+  async getAvailableRooms(
+    hotelId: string,
+    query: SearchAvailableRoomsDto,
+  ) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const checkIn = new Date(
+      `${query.checkIn.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    const checkOut = new Date(
+      `${query.checkOut.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    if (
+      Number.isNaN(checkIn.getTime()) ||
+      Number.isNaN(checkOut.getTime()) ||
+      checkOut <= checkIn
+    ) {
+      throw new BadRequestException(
+        'Check-out date must be after check-in date',
+      );
+    }
+
+    if (
+      query.minPrice !== undefined &&
+      query.maxPrice !== undefined &&
+      query.minPrice > query.maxPrice
+    ) {
+      throw new BadRequestException(
+        'Minimum price cannot be greater than maximum price',
+      );
+    }
+
+    const requiredDates: Date[] = [];
+
+    for (
+      const date = new Date(checkIn);
+      date < checkOut;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      requiredDates.push(new Date(date));
+    }
+
+    const rooms = await this.roomModel.find({
+      hotelId: hotel._id,
+      status: RoomStatus.ACTIVE,
+      capacity: { $gte: query.guests },
+    }).exec();
+
+    const availableRooms = [];
+
+    for (const room of rooms) {
+      const roomNights = await this.roomNightModel.find({
+        roomId: room._id,
+        date: { $gte: checkIn, $lt: checkOut },
+      }).sort({ date: 1 }).exec();
+
+      if (
+        roomNights.length !== requiredDates.length ||
+        roomNights.some(
+          (night, index) =>
+            night.status !== RoomNightStatus.AVAILABLE ||
+            night.date.getTime() !== requiredDates[index].getTime(),
+        )
+      ) {
+        continue;
+      }
+
+      const nightlyPrices = roomNights.map(
+        (night) => night.pricePerNight ?? room.pricePerNight,
+      );
+
+      const totalPrice = nightlyPrices.reduce(
+        (total, price) => total + price,
+        0,
+      );
+
+      if (
+        query.minPrice !== undefined &&
+        totalPrice < query.minPrice
+      ) {
+        continue;
+      }
+
+      if (
+        query.maxPrice !== undefined &&
+        totalPrice > query.maxPrice
+      ) {
+        continue;
+      }
+
+      availableRooms.push({
+        ...room.toObject(),
+        nightlyPrices,
+        totalPrice,
+      });
+    }
+
+    return {
+      hotelId: hotel._id,
+      hotelName: hotel.name,
+      checkIn: query.checkIn,
+      checkOut: query.checkOut,
+      guests: query.guests,
+      totalAvailableRooms: availableRooms.length,
+      availableRooms,
+    };
+  }
+
+  // HTL-22: Get all reservations belonging to a hotel
+  async getHotelReservations(hotelId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const reservations = await this.hotelBookingModel
+      .find({ hotelId: hotel._id })
+      .sort({ createdAt: -1 })
+      .exec();
+
+    return {
+      hotelId: hotel._id,
+      hotelName: hotel.name,
+      totalReservations: reservations.length,
+      reservations,
+    };
+  }
+   
+ 
+  // HTL-16, HTL-18: Create a hotel booking with multiple rooms
+  async createBooking(
+    dto: CreateHotelBookingDto,
+    userId: string,
+  ) {
+    const checkIn = new Date(
+      `${dto.checkIn.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    const checkOut = new Date(
+      `${dto.checkOut.slice(0, 10)}T00:00:00.000Z`,
+    );
+
+    if (
+      Number.isNaN(checkIn.getTime()) ||
+      Number.isNaN(checkOut.getTime()) ||
+      checkOut <= checkIn
+    ) {
+      throw new BadRequestException(
+        'Check-out must be after check-in',
+      );
+    }
+
+    const roomIds = [...new Set(dto.roomIds)];
+
+    if (roomIds.length !== dto.roomIds.length) {
+      throw new BadRequestException(
+        'Duplicate room IDs are not allowed',
+      );
+    }
+
+    const requiredDates: Date[] = [];
+
+    for (
+      const date = new Date(checkIn);
+      date < checkOut;
+      date.setUTCDate(date.getUTCDate() + 1)
+    ) {
+      requiredDates.push(new Date(date));
+    }
+
+    // Temporary hold duration: 15 minutes.
+    const bookingHoldExpiresAt = new Date(
+      Date.now() + 15 * 60 * 1000,
+    );
+
+    const session = await this.connection.startSession();
+
+    let createdBooking: any;
+
+    try {
+      await session.withTransaction(async () => {
+        const hotel = await this.hotelModel
+          .findById(dto.hotelId)
+          .session(session)
+          .exec();
+
+        if (!hotel || hotel.status !== HotelStatus.ACTIVE) {
+          throw new NotFoundException(
+            'Active hotel not found',
+          );
+        }
+
+        const rooms = await this.roomModel
+          .find({
+            _id: { $in: roomIds },
+            hotelId: hotel._id,
+            status: RoomStatus.ACTIVE,
+          })
+          .session(session)
+          .exec();
+
+        if (rooms.length !== roomIds.length) {
+          throw new BadRequestException(
+            'One or more rooms do not belong to this hotel or are inactive',
+          );
+        }
+
+        const totalCapacity = rooms.reduce(
+          (total, room) => total + room.capacity,
+          0,
+        );
+
+        if (dto.guests > totalCapacity) {
+          throw new BadRequestException(
+            'Selected rooms cannot accommodate all guests',
+          );
+        }
+
+       const bookingRoomIds = rooms.map((room) => room._id);
+
+const roomNights = await this.roomNightModel
+  .find({
+    roomId: { $in: bookingRoomIds },
+    date: { $gte: checkIn, $lt: checkOut },
+  })
+  .sort({ date: 1 })
+  .session(session)
+  .exec();
+        const expectedNightCount =
+          rooms.length * requiredDates.length;
+
+
+        if (roomNights.length !== expectedNightCount) {
+          throw new ConflictException(
+            'Availability is missing for one or more selected rooms or dates',
+          );
+        }
+
+        const now = new Date();
+
+        const bookedRooms = rooms.map((room) => {
+          const nights = roomNights
+            .filter(
+              (night) =>
+                night.roomId.toString() ===
+                room._id.toString(),
+            )
+            .sort(
+              (a, b) =>
+                a.date.getTime() - b.date.getTime(),
+            );
+
+          if (nights.length !== requiredDates.length) {
+            throw new ConflictException(
+              `Availability is incomplete for room ${room.roomNumber}`,
+            );
+          }
+
+          for (let i = 0; i < requiredDates.length; i++) {
+            if (
+              nights[i].date.getTime() !==
+              requiredDates[i].getTime()
+            ) {
+              throw new ConflictException(
+                `Availability is incomplete for room ${room.roomNumber}`,
+              );
+            }
+
+            const available =
+              nights[i].status === RoomNightStatus.AVAILABLE;
+
+            const nightHoldExpiresAt =
+              nights[i].holdExpiresAt;
+
+            const expiredHold =
+              nights[i].status === RoomNightStatus.HELD &&
+              nightHoldExpiresAt instanceof Date &&
+              nightHoldExpiresAt.getTime() <= now.getTime();
+
+            if (!available && !expiredHold) {
+              throw new ConflictException(
+                `Room ${room.roomNumber} is unavailable on ${requiredDates[i].toISOString().slice(0, 10)}`,
+              );
+            }
+          }
+
+          const nightlyPrices = nights.map(
+            (night) =>
+              night.pricePerNight ?? room.pricePerNight,
+          );
+
+          return {
+            roomId: room._id,
+            roomNumber: room.roomNumber,
+            nightlyPrices,
+            totalPrice: nightlyPrices.reduce(
+              (total, price) => total + price,
+              0,
+            ),
+          };
+        });
+
+        const totalPrice = bookedRooms.reduce(
+          (total, room) => total + room.totalPrice,
+          0,
+        );
+
+        const booking = new this.hotelBookingModel({
+          userId,
+          hotelId: hotel._id,
+          rooms: bookedRooms,
+          checkIn,
+          checkOut,
+          guests: dto.guests,
+          totalPrice,
+          bookingStatus:
+            HotelBookingStatus.PENDING_PAYMENT,
+          paymentStatus: HotelPaymentStatus.PENDING,
+          holdExpiresAt: bookingHoldExpiresAt,
+        });
+
+        await booking.save({ session });
+
+        const nightIds = roomNights.map(
+          (night) => night._id,
+        );
+
+        const holdResult = await this.roomNightModel.updateMany(
+          {
+            _id: { $in: nightIds },
+            $or: [
+              { status: RoomNightStatus.AVAILABLE },
+              {
+                status: RoomNightStatus.HELD,
+                holdExpiresAt: { $lte: now },
+              },
+            ],
+          },
+          {
+            $set: {
+              status: RoomNightStatus.HELD,
+              holdBookingId: booking._id,
+              holdExpiresAt: bookingHoldExpiresAt,
+            },
+          },
+          { session },
+        );
+
+        if (holdResult.modifiedCount !== expectedNightCount) {
+          throw new ConflictException(
+            'One or more rooms were reserved by another customer. Please try again.',
+          );
+        }
+
+        createdBooking = booking;
+      });
+
+      return {
+        message:
+          'Hotel booking created successfully. Payment is pending.',
+        booking: createdBooking,
+      };
+    } finally {
+      await session.endSession();
+    }
+  }
+async getUserBookings(userId: string) {
+  const bookings = await this.hotelBookingModel
+    .find({ userId })
+    .sort({ createdAt: -1 })
+    .exec();
+
+  return {
+    totalBookings: bookings.length,
+    bookings,
+  };
+}
+async getBookingById(bookingId: string, userId: string) {
+  const booking = await this.hotelBookingModel
+    .findOne({
+      _id: bookingId,
+      userId,
+    })
+    .exec();
+
+  if (!booking) {
+    throw new NotFoundException('Hotel booking not found');
+  }
+
+  return booking;
+}
+
+
+async confirm(bookingId: string) {
+  const session = await this.connection.startSession();
+
+  try {
+    let confirmedBooking: HotelBookingDocument | null = null;
+
+    await session.withTransaction(async () => {
+      const booking = await this.hotelBookingModel
+        .findById(bookingId)
+        .session(session)
+        .exec();
+
+      if (!booking) {
+        throw new NotFoundException('Hotel booking not found');
+      }
+
+      if (booking.bookingStatus !== HotelBookingStatus.PENDING_PAYMENT) {
+        throw new ConflictException(
+          'Only pending payment bookings can be confirmed',
+        );
+      }
+
+      const now = new Date();
+
+      if (
+        !booking.holdExpiresAt ||
+        booking.holdExpiresAt.getTime() <= now.getTime()
+      ) {
+        throw new ConflictException(
+          'Booking payment hold has expired',
+        );
+      }
+
+      const expectedNightCount = booking.rooms.reduce(
+        (total, room) => total + room.nightlyPrices.length,
+        0,
+      );
+
+      const heldNights = await this.roomNightModel
+        .find({
+          holdBookingId: booking._id,
+          status: RoomNightStatus.HELD,
+          holdExpiresAt: { $gt: now },
+        })
+        .session(session)
+        .exec();
+
+      if (heldNights.length !== expectedNightCount) {
+        throw new ConflictException(
+          'Some held rooms are missing or their holds have expired',
+        );
+      }
+
+      const result = await this.roomNightModel.updateMany(
+        {
+          holdBookingId: booking._id,
+          status: RoomNightStatus.HELD,
+          holdExpiresAt: { $gt: now },
+        },
+        {
+          $set: { status: RoomNightStatus.BOOKED },
+          $unset: {
+            holdBookingId: 1,
+            holdExpiresAt: 1,
+          },
+        },
+        { session },
+      );
+
+      if (result.modifiedCount !== expectedNightCount) {
+        throw new ConflictException(
+          'Could not confirm all reserved room nights',
+        );
+      }
+
+      booking.bookingStatus = HotelBookingStatus.CONFIRMED;
+      booking.paymentStatus = HotelPaymentStatus.PAID;
+
+      await booking.save({ session });
+
+      confirmedBooking = booking;
+    });
+
+    return {
+      message: 'Hotel booking confirmed successfully',
+      booking: confirmedBooking,
+    };
+  } finally {
+    await session.endSession();
+  }
+}
+
+
+async cancelBooking(bookingId: string, userId: string) {
+  const booking = await this.hotelBookingModel.findOne({
+    _id: bookingId,
+    userId,
+  }).exec();
+
+  if (!booking) {
+    throw new NotFoundException('Hotel booking not found');
+  }
+
+  if (booking.bookingStatus === HotelBookingStatus.CANCELLED) {
+    throw new ConflictException('Booking is already cancelled');
+  }
+
+  if (booking.bookingStatus !== HotelBookingStatus.PENDING_PAYMENT) {
+    throw new ConflictException(
+      'Only pending payment bookings can be cancelled using this endpoint',
+    );
+  }
+
+  const session = await this.connection.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      await this.roomNightModel.updateMany(
+        {
+          holdBookingId: booking._id,
+          status: RoomNightStatus.HELD,
+        },
+        {
+          $set: { status: RoomNightStatus.AVAILABLE },
+          $unset: {
+            holdBookingId: 1,
+            holdExpiresAt: 1,
+          },
+        },
+        { session },
+      );
+
+      booking.bookingStatus = HotelBookingStatus.CANCELLED;
+      booking.paymentStatus = HotelPaymentStatus.FAILED;
+
+      await booking.save({ session });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return {
+    message: 'Hotel booking cancelled successfully',
+    booking,
+  };
+}
+@Cron(CronExpression.EVERY_30_SECONDS)
+async releaseExpiredHolds() {
+  const now = new Date();
+
+  const expiredBookings = await this.hotelBookingModel
+    .find({
+      bookingStatus: HotelBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: { $lte: now },
+    })
+    .select('_id')
+    .exec();
+
+  for (const candidate of expiredBookings) {
+    const session = await this.connection.startSession();
+
+    try {
+      await session.withTransaction(async () => {
+        // Check again in case payment was completed meanwhile.
+        const booking = await this.hotelBookingModel
+          .findOne({
+            _id: candidate._id,
+            bookingStatus: HotelBookingStatus.PENDING_PAYMENT,
+            holdExpiresAt: { $lte: new Date() },
+          })
+          .session(session)
+          .exec();
+
+        if (!booking) return;
+
+        // Release the rooms held by this expired booking.
+        await this.roomNightModel.updateMany(
+          {
+            holdBookingId: booking._id,
+            status: RoomNightStatus.HELD,
+            holdExpiresAt: { $lte: new Date() },
+          },
+          {
+            $set: { status: RoomNightStatus.AVAILABLE },
+            $unset: {
+              holdBookingId: 1,
+              holdExpiresAt: 1,
+            },
+          },
+          { session },
+        );
+
+        // Mark the booking as expired.
+        booking.bookingStatus = HotelBookingStatus.EXPIRED;
+        booking.paymentStatus = HotelPaymentStatus.FAILED;
+
+        await booking.save({ session });
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+}
+}
+
+
+========== src/hotels/schemas/hotel-booking.schema.ts ==========
+
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export enum HotelBookingStatus {
+  PENDING_PAYMENT = 'PENDING_PAYMENT',
+  CONFIRMED = 'CONFIRMED',
+  CANCELLED = 'CANCELLED',
+  FAILED = 'FAILED',
+  EXPIRED = 'EXPIRED',
+}
+
+export enum HotelPaymentStatus {
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  FAILED = 'FAILED',
+  REFUNDED = 'REFUNDED',
+}
+
+export type HotelBookingDocument =
+  HydratedDocument<HotelBooking>;
+
+@Schema({ _id: false })
+export class BookedRoom {
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'Room',
+  })
+  roomId: Types.ObjectId;
+
+  @Prop({ required: true })
+  roomNumber: string;
+
+  @Prop({
+    type: [Number],
+    required: true,
+  })
+  nightlyPrices: number[];
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 0,
+  })
+  totalPrice: number;
+}
+
+export const BookedRoomSchema =
+  SchemaFactory.createForClass(BookedRoom);
+
+@Schema({ timestamps: true })
+export class HotelBooking {
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'User',
+  })
+  userId: Types.ObjectId;
+
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: 'Hotel',
+  })
+  hotelId: Types.ObjectId;
+
+  @Prop({
+    type: [BookedRoomSchema],
+    required: true,
+    validate: {
+      validator: (rooms: BookedRoom[]) => rooms.length > 0,
+      message: 'A booking must contain at least one room',
+    },
+  })
+  rooms: BookedRoom[];
+
+  @Prop({
+    type: Date,
+    required: true,
+  })
+  checkIn: Date;
+
+  @Prop({
+    type: Date,
+    required: true,
+  })
+  checkOut: Date;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 1,
+  })
+  guests: number;
+
+  @Prop({
+    type: Number,
+    required: true,
+    min: 0,
+  })
+  totalPrice: number;
+
+  @Prop({
+    type: String,
+    enum: HotelBookingStatus,
+    default: HotelBookingStatus.PENDING_PAYMENT,
+  })
+  bookingStatus: HotelBookingStatus;
+
+  @Prop({
+    type: String,
+    enum: HotelPaymentStatus,
+    default: HotelPaymentStatus.PENDING,
+  })
+  paymentStatus: HotelPaymentStatus;
+
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Payment',
+    required: false,
+  })
+  paymentId?: Types.ObjectId;
+
+
+  @Prop({ type: Date, required: false })
+  holdExpiresAt?: Date;
+
+
+  @Prop({
+    type: Date,
+    required: false,
+  })
+  cancelledAt?: Date;
+
+  @Prop({
+    type: String,
+    required: false,
+  })
+  cancellationReason?: string;
+}
+
+export const HotelBookingSchema =
+  SchemaFactory.createForClass(HotelBooking);
+
+
+========== src/hotels/schemas/hotel.schema.ts ==========
+
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export enum HotelStatus {
+  ACTIVE = 'ACTIVE',
+  INACTIVE = 'INACTIVE',
+}
+
+export type HotelDocument = HydratedDocument<Hotel>;
+
+@Schema({ timestamps: true })
+export class Hotel {
+  @Prop({ required: true, trim: true })
+  name: string;
+
+  @Prop({ required: true, trim: true })
+  description: string;
+
+  @Prop({ required: true, trim: true })
+  city: string;
+
+  @Prop({ required: true, trim: true })
+  address: string;
+
+  @Prop({ type: [String], default: [] })
+  amenities: string[];
+
+  @Prop({ type: Types.ObjectId, required: true, ref: 'User' })
+  ownerId: Types.ObjectId;
+
+  @Prop({ type: String, enum: HotelStatus, default: HotelStatus.ACTIVE })
+  status: HotelStatus;
+}
+
+export const HotelSchema = SchemaFactory.createForClass(Hotel);
+
+
+========== src/notifications/notifications.controller.ts ==========
+import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { NotificationsService } from './notifications.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AUTH_COOKIE } from '../auth/auth.constants';
+import { CurrentUser } from '../common/current-user.decorator';
+import type { AuthUser } from '../common/auth-user.interface';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+
+@ApiTags('Notifications')
+@ApiCookieAuth(AUTH_COOKIE)
+@UseGuards(JwtAuthGuard)
+@Controller('notifications')
+export class NotificationsController {
+  constructor(private notifications: NotificationsService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'List my notifications with unread count (GEN-01)',
+  })
+  findMine(
+    @CurrentUser() user: AuthUser,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.notifications.findMine(user.userId, query);
+  }
+
+  @Patch(':id/read')
+  @ApiOperation({ summary: 'Mark one of my notifications as read (GEN-01)' })
+  markRead(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.notifications.markRead(id, user.userId);
+  }
+}
+
+========== src/notifications/notifications.module.ts ==========
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { NotificationsController } from './notifications.controller';
+import { NotificationsService } from './notifications.service';
+import {
+  Notification,
+  NotificationSchema,
+} from './schemas/notification.schema';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: Notification.name, schema: NotificationSchema },
+    ]),
+  ],
+  controllers: [NotificationsController],
+  providers: [NotificationsService],
+  exports: [NotificationsService],
+})
+export class NotificationsModule {}
+
+========== src/notifications/notifications.service.ts ==========
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
+import { PaginationQueryDto } from '../common/pagination-query.dto';
+import {
+  Notification,
+  NotificationDocument,
+} from './schemas/notification.schema';
+
+@Injectable()
+export class NotificationsService {
+  constructor(
+    @InjectModel(Notification.name)
+    private notificationModel: Model<NotificationDocument>,
+  ) {}
+
+  async create(userId: string, type: string, message: string) {
+    return this.notificationModel.create({
+      userId: new Types.ObjectId(userId),
+      type,
+      message,
+    });
+  }
+
+  async findMine(userId: string, query: PaginationQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const filter = { userId: new Types.ObjectId(userId) };
+
+    const [items, total, unreadCount] = await Promise.all([
+      this.notificationModel
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .exec(),
+      this.notificationModel.countDocuments(filter),
+      this.notificationModel.countDocuments({ ...filter, isRead: false }),
+    ]);
+
+    return { items, total, unreadCount, page, limit };
+  }
+
+  async markRead(id: string, userId: string) {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid notification id');
+    }
+    const notification = await this.notificationModel.findOneAndUpdate(
+      { _id: id, userId: new Types.ObjectId(userId) },
+      { isRead: true },
+      { new: true },
+    );
+    if (!notification) {
+      throw new NotFoundException('Notification not found');
+    }
+    return notification;
+  }
+}
+
+========== src/notifications/schemas/notification.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export type NotificationDocument = HydratedDocument<Notification>;
+
+@Schema({ timestamps: { createdAt: true, updatedAt: false } })
+export class Notification {
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  userId: Types.ObjectId;
+
+  @Prop({ required: true })
+  type: string;
+
+  @Prop({ required: true })
+  message: string;
+
+  @Prop({ default: false })
+  isRead: boolean;
+
+  createdAt: Date;
+}
+
+export const NotificationSchema = SchemaFactory.createForClass(Notification);
+
+========== src/users/schemas/user.schema.ts ==========
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+import { Role } from '../../common/role.enum';
+
+export enum UserStatus {
+  ACTIVE = 'ACTIVE',
+  SUSPENDED = 'SUSPENDED',
+  DEACTIVATED = 'DEACTIVATED',
+}
+
+export type UserDocument = HydratedDocument<User>;
+
+@Schema({ timestamps: true })
+export class User {
+  @Prop({ required: true, unique: true, lowercase: true, trim: true })
+  email: string;
+
+  @Prop({ required: true, select: false })
+  passwordHash: string;
+
+  @Prop({ required: true, trim: true })
+  firstName: string;
+
+  @Prop({ required: true, trim: true })
+  lastName: string;
+
+  @Prop({ type: String, enum: Role, default: Role.USER })
+  role: Role;
+
+  @Prop({ type: String, enum: UserStatus, default: UserStatus.ACTIVE })
+  status: UserStatus;
+
+  @Prop({ default: 0 })
+  failedLoginAttempts: number;
+
+  @Prop({ type: Date, default: null })
+  lockedUntil: Date | null;
+
+  // only for AIRLINE_MOD / HOTEL_MOD: their airline or hotel id
+  @Prop({ type: Types.ObjectId, default: null })
+  assignedProviderId: Types.ObjectId | null;
+}
+
+export const UserSchema = SchemaFactory.createForClass(User);
