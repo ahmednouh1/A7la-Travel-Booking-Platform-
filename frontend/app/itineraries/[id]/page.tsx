@@ -9,6 +9,7 @@ import type { Day, Itinerary } from '@/lib/itinerary-types';
 import { Loading } from '@/components/Loading';
 import { ErrorState } from '@/components/ErrorState';
 import { EmptyState } from '@/components/EmptyState';
+import { DownloadItineraryPdf } from './DownloadItineraryPdf';
 
 export const metadata: Metadata = { title: 'Itinerary' };
 
@@ -49,9 +50,12 @@ async function ItineraryContent({ params }: { params: Promise<{ id: string }> })
           <Link href="/itineraries" className="rounded-md border px-4 py-2 text-sm hover:bg-gray-100 hover:text-black">
             Back
           </Link>
-          <Link href={`/itineraries/${trip._id}/edit`} className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white">
-            Edit itinerary
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <DownloadItineraryPdf itineraryId={trip._id} title={trip.title} />
+            <Link href={`/itineraries/${trip._id}/edit`} className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white">
+              Edit itinerary
+            </Link>
+          </div>
         </div>
       </header>
 

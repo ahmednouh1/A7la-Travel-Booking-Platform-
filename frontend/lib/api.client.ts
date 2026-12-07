@@ -19,3 +19,10 @@ export async function apiClient<T>(path: string, { body, headers, ...init }: Opt
   if (!response.ok) throw await toApiError(response);
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
+
+/** Download an authenticated binary response without trying to parse it as JSON. */
+export async function apiDownload(path: string): Promise<Blob> {
+  const response = await fetch(`${API_URL}${path}`, { credentials: 'include' });
+  if (!response.ok) throw await toApiError(response);
+  return response.blob();
+}

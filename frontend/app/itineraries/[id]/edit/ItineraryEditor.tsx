@@ -10,6 +10,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { inputClass } from '@/components/FormField';
 import { BudgetPlanner } from './BudgetPlanner';
 import { ActivityImages } from './ActivityImages';
+import { FlightSearch } from './FlightSearch';
+import { HotelSearch } from './HotelSearch';
+import { BookingAttachment } from './BookingAttachment';
 
 const smallButton = 'rounded-md border px-3 py-1 text-sm hover:bg-gray-100 hover:text-black disabled:opacity-40';
 const primary = 'rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50';
@@ -155,6 +158,13 @@ export function ItineraryEditor({ trip }: { trip: Itinerary }) {
       </section>
 
       <BudgetPlanner itineraryId={trip._id} days={trip.days} />
+      <BookingAttachment itineraryId={trip._id} days={trip.days} attachedBookings={trip.bookings} />
+
+      <section className="space-y-4 border-t pt-6">
+        <h2 className="text-xl font-semibold">Search from your itinerary</h2>
+        <HotelSearch itineraryId={trip._id} days={trip.days} startDate={trip.startDate} />
+        <FlightSearch itineraryId={trip._id} defaultDate={(trip.days[0]?.date ?? trip.startDate).slice(0, 10)} />
+      </section>
 
       <ConfirmDialog
         open={pending !== null}

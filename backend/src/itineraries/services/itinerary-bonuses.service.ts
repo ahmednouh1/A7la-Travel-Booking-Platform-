@@ -17,6 +17,8 @@ export class ItineraryBonusesService {
 
   async attachBooking(id: string, dto: AttachBookingDto, user: AuthUser) {
     const itinerary = await this.itineraries.findOwned(id, user);
+    const dayExists = itinerary.days.some((day) => String(day._id) === dto.dayId);
+    if (!dayExists) throw new NotFoundException('Itinerary day not found');
 
     if (dto.bookingType === 'hotel') {
       const HotelBooking = this.connection.models.HotelBooking;
@@ -39,7 +41,7 @@ export class ItineraryBonusesService {
     if (alreadyAttached) throw new BadRequestException('Booking is already attached to this itinerary');
 
     itinerary.bookings ??= [];
-    itinerary.bookings.push({ bookingType: dto.bookingType, bookingId });
+    itinerary.bookings.push({ bookingType: dto.bookingType, bookingId, dayId: new Types.ObjectId(dto.dayId) });
     await itinerary.save();
     return itinerary.bookings;
   }

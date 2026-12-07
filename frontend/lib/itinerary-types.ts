@@ -39,7 +39,9 @@ export type ItinerarySummary = {
   updatedAt: string;
 };
 
-export type Itinerary = ItinerarySummary & { days: Day[] };
+export type AttachedBooking = { bookingType: 'flight' | 'hotel'; bookingId: string; dayId?: string };
+
+export type Itinerary = ItinerarySummary & { days: Day[]; bookings?: AttachedBooking[] };
 
 export type Paginated<T> = {
   items: T[];
