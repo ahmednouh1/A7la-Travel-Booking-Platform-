@@ -386,3 +386,5 @@ Add a testCard option so a payment can be completed from Swagger, and a job that
 Used the code for the test card (test keys only) and the expiry job, and connected flight bookings through the booking adapter.
 Review the webhook for duplicate Stripe events and fix any problem.
 Used the review to make the success handler idempotent with one atomic update.
+
+Abdelrahman (Milestone 2, FLT-19 to FLT-26): Used an AI coding assistant to implement the flight booking frontend flow against the existing flight-bookings API, including seat holds, passenger details, booking list and details, cancellation confirmation/refund display, and printable confirmed e-tickets. Reviewed the generated changes and aligned endpoint payloads with the backend DTOs and response shapes.
