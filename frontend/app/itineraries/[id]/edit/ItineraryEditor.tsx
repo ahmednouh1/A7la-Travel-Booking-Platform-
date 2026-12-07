@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api-error';
 import type { Day, Itinerary } from '@/lib/itinerary-types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { inputClass } from '@/components/FormField';
+import { BudgetPlanner } from './BudgetPlanner';
 
 const smallButton = 'rounded-md border px-3 py-1 text-sm hover:bg-gray-100 hover:text-black disabled:opacity-40';
 const primary = 'rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50';
@@ -151,6 +152,8 @@ export function ItineraryEditor({ trip }: { trip: Itinerary }) {
           />
         ))}
       </section>
+
+      <BudgetPlanner itineraryId={trip._id} days={trip.days} />
 
       <ConfirmDialog
         open={pending !== null}
