@@ -6,14 +6,15 @@ type Options = Omit<RequestInit, 'body'> & { body?: unknown };
 
 /** Browser calls: `credentials: 'include'` sends the httpOnly cookie automatically. */
 export async function apiClient<T>(path: string, { body, headers, ...init }: Options = {}): Promise<T> {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     credentials: 'include',
     headers: {
-      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(body !== undefined && !isFormData && { 'Content-Type': 'application/json' }),
       ...headers,
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
   });
   if (!response.ok) throw await toApiError(response);
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
