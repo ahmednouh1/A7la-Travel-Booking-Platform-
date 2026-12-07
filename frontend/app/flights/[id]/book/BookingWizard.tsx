@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api.client';
@@ -46,7 +46,7 @@ export function BookingWizard({ flight, cabins }: { flight: Flight; cabins: Cabi
     setPassengers((current) => current.map((passenger, item) => item === index ? { ...passenger, [field]: value } : passenger));
   }
 
-  async function holdSeats(event: React.FormEvent<HTMLFormElement>) {
+  async function holdSeats(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
     try {
       const response = await apiClient<HoldResponse>('/flight-bookings/hold', { method: 'POST', body: { flightId: flight._id, cabinId, passengerCount } });
