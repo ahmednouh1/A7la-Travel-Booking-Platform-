@@ -30,8 +30,16 @@ export class ItineraryBonusesService {
         bookingStatus: 'CONFIRMED',
       }).lean();
       if (!booking) throw new NotFoundException('Confirmed hotel booking not found');
-    } else {
-      throw new BadRequestException('Flight booking attachment is unavailable until the Flight Booking module is merged');
+    } else if (dto.bookingType === 'flight') {
+      const FlightBooking = this.connection.models.FlightBooking;
+      if (!FlightBooking) throw new BadRequestException('Flight booking module is not available');
+
+      const booking = await FlightBooking.findOne({
+        _id: dto.bookingId,
+        userId: user.userId,
+        status: 'CONFIRMED',
+      }).lean();
+      if (!booking) throw new NotFoundException('Confirmed flight booking not found');
     }
 
     const bookingId = new Types.ObjectId(dto.bookingId);
