@@ -6,7 +6,6 @@ import { ErrorState } from '@/components/ErrorState';
 import { BookingWizard } from './BookingWizard';
 
 export const metadata: Metadata = { title: 'Book a flight' };
-export const dynamic = 'force-dynamic';
 
 type Cabin = { cabinId: string; cabin: string; price: number; availableSeats: number };
 type Flight = {
