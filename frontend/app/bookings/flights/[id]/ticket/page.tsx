@@ -6,7 +6,6 @@ import { ErrorState } from '@/components/ErrorState';
 import { PrintButton } from './PrintButton';
 
 export const metadata: Metadata = { title: 'Flight e-ticket' };
-export const dynamic = 'force-dynamic';
 
 type Ticket = { ticketType: string; bookingReference: string; passengerNames: string[]; cabin: string; passengerCount: number; agreedPrice: number; issuedAt?: string; flight?: { flightNumber: string; departureAirportCode: string; arrivalAirportCode: string; departureAt: string; arrivalAt: string } };
 const dateTime = (value?: string) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(value)) : '—';
