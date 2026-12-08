@@ -15,12 +15,14 @@ import { TransportCost, TransportCostSchema } from './schemas/transport-cost.sch
 import { TransportCostsService } from './services/transport-costs.service';
 import { ItineraryBonusesService } from './services/itinerary-bonuses.service';
 import { FlightsModule } from '../flights/flights.module';
+import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { HotelsModule } from '../hotels/hotels.module';
 
 @Module({
   imports: [
     FlightsModule,
+    FlightBookingsModule,
     HotelsModule,
     UploadsModule,
     MongooseModule.forFeature([

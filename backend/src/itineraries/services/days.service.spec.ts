@@ -33,6 +33,22 @@ describe('DaysService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('keeps attached bookings when their itinerary day is removed', async () => {
+    const dayId = new Types.ObjectId();
+    const booking = { dayId };
+    const days = [{ _id: dayId }] as any;
+    days.id = jest.fn().mockReturnValue(days[0]);
+    days.pull = jest.fn();
+    const save = jest.fn().mockResolvedValue({ removed: true });
+    itineraries.findOwned.mockResolvedValue({ days, bookings: [booking], save });
+
+    await expect(service.remove(ITINERARY_ID, dayId.toString(), user)).resolves.toEqual({ removed: true });
+
+    expect(booking.dayId).toBeUndefined();
+    expect(days.pull).toHaveBeenCalledWith({ _id: dayId.toString() });
+    expect(save).toHaveBeenCalled();
+  });
+
   it('requires reorder to list every day exactly once', async () => {
     const first = new Types.ObjectId();
     const second = new Types.ObjectId();
