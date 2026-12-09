@@ -25,7 +25,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     <div className="space-y-6 py-4">
       <nav aria-label="Admin sections" className="flex flex-wrap gap-2 border-b pb-3">
         {SECTIONS.map((section) => (
-          <Link key={section.href} href={section.href} className="rounded-md px-3 py-1.5 text-sm hover:bg-gray-100">
+          <Link key={section.href} href={section.href} className="rounded-md px-3 py-1.5 text-sm hover:bg-gray-100 hover:text-gray-900">
             {section.label}
           </Link>
         ))}
