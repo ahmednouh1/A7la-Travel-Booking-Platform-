@@ -25,7 +25,7 @@ export function AccountActions({ account, isSelf }: { account: AdminAccount; isS
     account.status === 'ACTIVE' && !isSelf ? 'suspend' : account.status === 'SUSPENDED' ? 'reactivate' : null;
 
   if (!available) {
-    return <span className="text-xs text-gray-400">No actions</span>;
+    return <span className="text-xs text-gray-500">No actions</span>;
   }
 
   const copy = COPY[available];

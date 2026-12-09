@@ -44,11 +44,11 @@ export function AccountFilters() {
     router.push('/admin/accounts');
   }
 
-  const fieldClass = 'rounded-md border border-gray-300 px-3 py-2 text-sm';
+  const fieldClass = 'rounded-md border border-gray-300 bg-transparent px-3 py-2 text-sm [&>option]:text-gray-900';
 
   return (
     <form onSubmit={apply} className="flex flex-wrap items-end gap-3" role="search" aria-label="Filter accounts">
-      <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+      <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
         Search
         <input
           type="search"
@@ -59,7 +59,7 @@ export function AccountFilters() {
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+      <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
         Role
         <select value={role} onChange={(e) => setRole(e.target.value)} className={fieldClass}>
           <option value="">All roles</option>
@@ -71,7 +71,7 @@ export function AccountFilters() {
         </select>
       </label>
 
-      <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+      <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
         Status
         <select value={status} onChange={(e) => setStatus(e.target.value)} className={fieldClass}>
           <option value="">All statuses</option>
