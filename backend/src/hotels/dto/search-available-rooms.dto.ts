@@ -2,6 +2,7 @@
 import {
   IsDateString,
   IsInt,
+  Max,
   IsOptional,
   Min,
 } from 'class-validator';
@@ -31,6 +32,7 @@ export class SearchAvailableRoomsDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(20, { message: 'Guests cannot exceed 20.' })
   guests: number;
 
   @ApiPropertyOptional({ example: 100 })

@@ -1,5 +1,6 @@
 
 import { HotelsService } from './hotels.service';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
   HotelBookingStatus,
   HotelPaymentStatus,
@@ -105,5 +106,95 @@ describe('HotelsService - automatic hold expiration', () => {
 
     expect(connection.startSession).not.toHaveBeenCalled();
     expect(roomNightModel.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('HotelsService - hotel booking date validation', () => {
+  it('rejects a booking with a past check-in date before opening a transaction', async () => {
+    const connection = { startSession: jest.fn() };
+    const service = new HotelsService(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      connection as any,
+    );
+    const yesterday = new Date();
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const checkIn = yesterday.toISOString().slice(0, 10);
+    const tomorrow = new Date();
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+
+    await expect(
+      service.createBooking(
+        {
+          hotelId: '507f1f77bcf86cd799439011',
+          roomIds: ['507f1f77bcf86cd799439012'],
+          checkIn,
+          checkOut: tomorrow.toISOString().slice(0, 10),
+          guests: 1,
+        },
+        '507f1f77bcf86cd799439013',
+      ),
+    ).rejects.toThrow(new BadRequestException('Check-in date cannot be in the past'));
+
+    expect(connection.startSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('HotelsService - room deletion safety', () => {
+  const hotelId = '507f1f77bcf86cd799439011';
+  const roomId = '507f1f77bcf86cd799439012';
+  const hotel = { _id: hotelId };
+  const referenceQuery = {
+    select: jest.fn().mockReturnThis(),
+    exec: jest.fn(),
+  };
+  const roomQuery = { exec: jest.fn() };
+  const hotelModel = { findById: jest.fn() };
+  const hotelBookingModel = { findOne: jest.fn(() => referenceQuery) };
+  const roomModel = { findOneAndDelete: jest.fn(() => roomQuery) };
+
+  let service: HotelsService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    hotelModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(hotel) });
+    service = new HotelsService(
+      hotelModel as any,
+      roomModel as any,
+      {} as any,
+      {} as any,
+      hotelBookingModel as any,
+      {} as any,
+    );
+  });
+
+  it('rejects deleting a room referenced by a booking', async () => {
+    referenceQuery.exec.mockResolvedValue({ _id: 'booking-1' });
+
+    await expect(service.deleteRoom(hotelId, roomId)).rejects.toThrow(
+      new ConflictException('Cannot delete a room referenced by a hotel booking'),
+    );
+
+    expect(hotelBookingModel.findOne).toHaveBeenCalledWith({ 'rooms.roomId': roomId });
+    expect(roomModel.findOneAndDelete).not.toHaveBeenCalled();
+  });
+
+  it('deletes a room with no booking references', async () => {
+    referenceQuery.exec.mockResolvedValue(null);
+    const room = { _id: roomId };
+    roomQuery.exec.mockResolvedValue(room);
+
+    await expect(service.deleteRoom(hotelId, roomId)).resolves.toEqual({
+      message: 'Room deleted successfully',
+      deletedRoom: room,
+    });
+
+    expect(roomModel.findOneAndDelete).toHaveBeenCalledWith({
+      _id: roomId,
+      hotelId,
+    });
   });
 });
