@@ -16,7 +16,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-medium text-blue-700">ADMIN</p>
+        <p className="text-sm font-medium text-blue-700 dark:text-blue-400">ADMIN</p>
         <h1 className="mt-1 text-2xl font-semibold">Admin dashboard</h1>
       </header>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -24,7 +24,7 @@ export default function AdminDashboardPage() {
           <Link
             key={card.href}
             href={card.href}
-            className="block rounded-xl border bg-white p-5 transition hover:border-blue-400 hover:shadow-sm"
+            className="block rounded-xl border bg-white p-5 text-gray-900 transition hover:border-blue-400 hover:shadow-sm"
           >
             <h2 className="text-lg font-semibold">{card.title}</h2>
             <p className="mt-1 text-sm text-gray-600">{card.hint}</p>
