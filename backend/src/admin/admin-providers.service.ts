@@ -17,7 +17,7 @@ import {
 } from '../hotels/schemas/hotel-booking.schema';
 import { Hotel, HotelStatus } from '../hotels/schemas/hotel.schema';
 import { NotificationsService } from '../notifications/notifications.service';
-import { AdminProviderStatusResponseDto } from './dto/admin-provider-response.dto';
+import { AdminProviderListDto, AdminProviderStatusResponseDto, } from './dto/admin-provider-response.dto';
 
 export const PROVIDER_TYPES = ['airline', 'hotel'] as const;
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
@@ -45,6 +45,29 @@ export class AdminProvidersService {
     private readonly notifications: NotificationsService,
     private readonly auditLogs: AuditLogsService,
   ) {}
+
+    /** Lists every airline and hotel, including inactive ones, so they can be reactivated. */
+  async list(): Promise<AdminProviderListDto> {
+    const [airlines, hotels] = await Promise.all([
+      this.airlineModel.find().select('name isActive').sort({ name: 1 }).lean().exec(),
+      this.hotelModel.find().select('name status').sort({ name: 1 }).lean().exec(),
+    ]);
+    const items = [
+      ...airlines.map((a) => ({
+        providerType: 'airline' as const,
+        id: String(a._id),
+        name: a.name,
+        isActive: Boolean(a.isActive),
+      })),
+      ...hotels.map((h) => ({
+        providerType: 'hotel' as const,
+        id: String(h._id),
+        name: h.name,
+        isActive: h.status === HotelStatus.ACTIVE,
+      })),
+    ];
+    return { items, total: items.length };
+  }
 
   deactivate(actorId: string, type: string, id: string) {
     return this.changeStatus(actorId, type, id, false);
