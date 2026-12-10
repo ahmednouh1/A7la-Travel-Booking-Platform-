@@ -5,6 +5,7 @@ type PaginationProps = {
   totalPages: number;
   basePath: string;
   query?: Record<string, string | undefined>;
+  variant?: 'default' | 'dark';
 };
 
 function buildHref(basePath: string, query: PaginationProps['query'], page: number) {
@@ -29,39 +30,45 @@ function pageWindow(page: number, totalPages: number): (number | 'gap-start' | '
   return items;
 }
 
-const baseClass = 'rounded-md border px-3 py-1.5 text-sm';
-
-export function Pagination({ page, totalPages, basePath, query }: PaginationProps) {
+export function Pagination({ page, totalPages, basePath, query, variant = 'default' }: PaginationProps) {
   if (totalPages <= 1) return null;
 
   const current = Math.min(Math.max(page, 1), totalPages);
+  const baseClass = variant === 'dark' ? 'min-h-11 rounded-md border px-4 py-2 text-base' : 'rounded-md border px-3 py-1.5 text-sm';
+  const linkClass = variant === 'dark'
+    ? `${baseClass} border-gray-500 bg-gray-900 text-gray-100 hover:bg-gray-800`
+    : `${baseClass} border-gray-300 hover:bg-gray-50`;
+  const disabledClass = variant === 'dark'
+    ? `${baseClass} border-gray-700 text-gray-300`
+    : `${baseClass} border-gray-200 text-gray-400`;
+  const currentClass = `${baseClass} border-blue-600 bg-blue-600 text-white`;
 
   return (
     <nav aria-label="Pagination" className="mt-6 flex items-center justify-center gap-1">
       {current > 1 ? (
-        <Link href={buildHref(basePath, query, current - 1)} className={`${baseClass} border-gray-300 hover:bg-gray-50`}>
+        <Link href={buildHref(basePath, query, current - 1)} className={linkClass}>
           Previous
         </Link>
       ) : (
-        <span aria-disabled="true" className={`${baseClass} border-gray-200 text-gray-400`}>
+        <span aria-disabled="true" className={disabledClass}>
           Previous
         </span>
       )}
 
       {pageWindow(current, totalPages).map((item) =>
         typeof item === 'string' ? (
-          <span key={item} className="px-2 text-sm text-gray-400">
+          <span key={item} className={variant === 'dark' ? 'px-2 text-base text-gray-300' : 'px-2 text-sm text-gray-400'}>
             ...
           </span>
         ) : item === current ? (
-          <span key={item} aria-current="page" className={`${baseClass} border-blue-600 bg-blue-600 text-white`}>
+          <span key={item} aria-current="page" className={currentClass}>
             {item}
           </span>
         ) : (
           <Link
             key={item}
             href={buildHref(basePath, query, item)}
-            className={`${baseClass} border-gray-300 hover:bg-gray-50`}
+            className={linkClass}
           >
             {item}
           </Link>
@@ -69,11 +76,11 @@ export function Pagination({ page, totalPages, basePath, query }: PaginationProp
       )}
 
       {current < totalPages ? (
-        <Link href={buildHref(basePath, query, current + 1)} className={`${baseClass} border-gray-300 hover:bg-gray-50`}>
+        <Link href={buildHref(basePath, query, current + 1)} className={linkClass}>
           Next
         </Link>
       ) : (
-        <span aria-disabled="true" className={`${baseClass} border-gray-200 text-gray-400`}>
+        <span aria-disabled="true" className={disabledClass}>
           Next
         </span>
       )}
