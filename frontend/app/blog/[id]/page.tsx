@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Favourite } from '@/components/favourites/Favourite';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
@@ -117,6 +118,7 @@ function PostView({ post }: { post: PostPage }) {
             ))}
           </div>
         )}
+        {published && !post.isHidden && <Favourite targetType="POST" targetId={post.id} />}
       </header>
 
       {post.images.length > 0 && (

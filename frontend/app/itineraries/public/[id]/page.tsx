@@ -11,6 +11,7 @@ import { apiPublicServer } from '@/lib/api.server';
 import type { Day, Itinerary } from '@/lib/itinerary-types';
 import { CloneItineraryButton } from './CloneItineraryButton';
 
+import { Favourite } from '@/components/favourites/Favourite';
 export const metadata: Metadata = { title: 'Public itinerary' };
 
 export default function PublicItineraryPage({ params }: { params: Promise<{ id: string }> }) {
@@ -43,7 +44,10 @@ async function PublicItineraryContent({ params }: { params: Promise<{ id: string
             {trip.country} · starts {formatDate(trip.startDate)}
           </p>
         </div>
-        <CloneItineraryButton itineraryId={trip._id} />
+        <div className="flex items-center gap-3">
+          <Favourite targetType="ITINERARY" targetId={trip._id} />
+          <CloneItineraryButton itineraryId={trip._id} />
+        </div>
       </header>
 
       {trip.days.length === 0 ? (

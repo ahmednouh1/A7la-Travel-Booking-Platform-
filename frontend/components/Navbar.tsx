@@ -29,6 +29,7 @@ const ROLE_LINKS: Record<string, NavLink[]> = {
     { href: '/itineraries', label: 'My itineraries' },
     { href: '/bookings/flights', label: 'Flight bookings' },
     { href: '/bookings/hotels', label: 'Hotel bookings' },
+    { href: '/favourites', label: '♥ Favourites' },
   ],
   AIRLINE_MOD: [{ href: '/moderator/airline', label: 'Airline dashboard' }],
   HOTEL_MOD: [{ href: '/moderator/hotel', label: 'Hotel dashboard' }],
