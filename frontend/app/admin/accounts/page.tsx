@@ -7,6 +7,7 @@ import { Pagination } from '@/components/Pagination';
 import type { AdminAccount, PaginatedAdminAccounts } from '@/lib/admin-types';
 import { AccountFilters } from './AccountFilters';
 import { AccountActions } from './AccountActions';
+import { ResetPasswordButton } from '@/components/admin/ResetPasswordButton';
 
 export const metadata: Metadata = { title: 'Accounts' };
 
@@ -105,7 +106,8 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-3">
                       <AccountActions account={account} isSelf={account.id === me.userId} />
-                      {/* Kero: <ResetPasswordButton accountId={account.id} /> goes here */}
+                      {/* ACC-07a: admins set a temporary password (their own password is changed from /profile/password) */}
+                      {account.id !== me.userId && <ResetPasswordButton userId={account.id} email={account.email} />}
                     </div>
                   </td>
                 </tr>

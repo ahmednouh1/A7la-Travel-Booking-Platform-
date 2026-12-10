@@ -388,3 +388,86 @@ Review the webhook for duplicate Stripe events and fix any problem.
 Used the review to make the success handler idempotent with one atomic update.
 
 Abdelrahman (Milestone 2, FLT-19 to FLT-26): Used an AI coding assistant to implement the flight booking frontend flow against the existing flight-bookings API, including seat holds, passenger details, booking list and details, cancellation confirmation/refund display, and printable confirmed e-tickets. Reviewed the generated changes and aligned endpoint payloads with the backend DTOs and response shapes.
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-19
+
+Prompt:
+How can a Next.js page be protected so only one role can open it?
+
+How the output was used:
+Used the explanation to write proxy.ts and
+requireUser(), so guests go to /login and
+wrong roles go to their own home page.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-04
+
+Prompt:
+What is meant by sending the httpOnly cookie with fetch from the browser?
+
+How the output was used:
+Used the explanation to call the backend with
+credentials: 'include' on the login, register
+and profile pages.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-08
+
+Prompt:
+Explain to me how to validate a password the same way on the frontend and the backend.
+
+How the output was used:
+Used the explanation to copy the backend
+password rules into one zod schema used by
+the register and change-password forms.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: HTL-24
+
+Prompt:
+How can the reviews list be sorted and split into pages using the URL?
+
+How the output was used:
+Used the explanation to build the hotel reviews
+page with sort links and the shared Pagination
+component.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: HTL-23
+
+Prompt:
+How can a user edit or delete only their own review in the UI?
+
+How the output was used:
+Used the explanation to show Edit and Delete
+only to the author (and Delete to admins), with
+a confirmation before deleting.
+================================================
+================================================
+Date: 2026-12-10
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-07a
+
+Prompt:
+How can the admin set a temporary password for a user from the accounts page?
+
+How the output was used:
+Used the explanation to add the Reset password
+button to each row of the admin accounts page.
+================================================
