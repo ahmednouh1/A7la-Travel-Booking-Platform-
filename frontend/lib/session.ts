@@ -2,7 +2,8 @@
 import { ApiError } from './api-error';
 import { apiServer } from './api.server';
 
-export type SessionUser = { userId: string; email: string; role: string };
+// providerId = the airline or hotel a moderator manages (sent by GET /auth/me)
+export type SessionUser = { userId: string; email: string; role: string; providerId?: string };
 
 /** Returns the logged-in user, or null for guests. Used by layouts and protected pages. */
 export async function getSession(): Promise<SessionUser | null> {
