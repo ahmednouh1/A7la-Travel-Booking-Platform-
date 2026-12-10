@@ -21,6 +21,8 @@ const PUBLIC_LINKS: NavLink[] = [
   { href: '/blog', label: 'Blog' },
 ];
 
+const GUEST_LINKS: NavLink[] = [{ href: '/itineraries', label: 'My itineraries' }];
+
 // Extra links per role (ACC-19: each role sees its own area).
 const ROLE_LINKS: Record<string, NavLink[]> = {
   USER: [
@@ -35,7 +37,7 @@ const ROLE_LINKS: Record<string, NavLink[]> = {
 
 export async function Navbar() {
   const user = await safeSession();
-  const links = [...PUBLIC_LINKS, ...(user ? (ROLE_LINKS[user.role] ?? []) : [])];
+  const links = [...PUBLIC_LINKS, ...(user ? (ROLE_LINKS[user.role] ?? []) : GUEST_LINKS)];
 
   return (
     <header className="border-b">

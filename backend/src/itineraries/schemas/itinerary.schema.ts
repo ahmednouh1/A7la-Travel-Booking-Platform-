@@ -59,9 +59,10 @@ export class Itinerary {
     type: [{
       bookingType: { type: String, enum: ['flight', 'hotel'], required: true },
       bookingId: { type: Types.ObjectId, required: true },
+      dayId: { type: Types.ObjectId, required: false },
     }],
     default: [],
-  }) bookings: { bookingType: 'flight' | 'hotel'; bookingId: Types.ObjectId }[];
+  }) bookings: { bookingType: 'flight' | 'hotel'; bookingId: Types.ObjectId; dayId?: Types.ObjectId }[];
 }
 
 export type ItineraryDocument = HydratedDocument<Itinerary>;

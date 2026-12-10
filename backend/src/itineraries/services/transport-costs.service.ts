@@ -14,6 +14,12 @@ export class TransportCostsService {
     private readonly itineraries: ItinerariesService,
   ) {}
 
+  /** All transport costs of one of MY itineraries (ITN-16). */
+  async list(itineraryId: string, user: AuthUser) {
+    await this.itineraries.assertOwned(itineraryId, user);
+    return this.model.find({ itineraryId }).sort({ createdAt: 1 }).lean();
+  }
+
   async add(itineraryId: string, dto: CreateTransportCostDto, user: AuthUser) {
     await this.itineraries.assertOwned(itineraryId, user);
     return this.model.create({ ...dto, itineraryId });

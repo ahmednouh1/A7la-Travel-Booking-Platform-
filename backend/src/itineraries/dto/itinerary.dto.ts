@@ -117,4 +117,8 @@ export class AttachBookingDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439011' })
   @IsMongoId()
   bookingId: string;
+
+  @ApiProperty({ example: '507f1f77bcf86cd799439012' })
+  @IsMongoId()
+  dayId: string;
 }

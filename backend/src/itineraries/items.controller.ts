@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Param, Patch, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../common/auth-user.interface';
@@ -96,6 +96,10 @@ export class BudgetsController {
 @Controller()
 export class TransportCostsController {
   constructor(private readonly costs: TransportCostsService) {}
+
+  @Get('itineraries/:id/transport-costs')
+  @ApiOperation({ summary: 'List intercity transport costs (ITN-16)' })
+  list(@Param() p: IdParams, @CurrentUser() user: AuthUser) { return this.costs.list(p.id, user); }
 
   @Post('itineraries/:id/transport-costs')
   @ApiOperation({ summary: 'Add an intercity transport cost (ITN-16)' })

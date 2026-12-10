@@ -33,6 +33,9 @@ export class DaysService {
   async remove(id: string, dayId: string, user: AuthUser) {
     const itinerary = await this.itineraries.findOwned(id, user);
     if (!itinerary.days.id(dayId)) throw new NotFoundException('Day not found');
+    itinerary.bookings?.forEach((booking) => {
+      if (booking.dayId?.equals(dayId)) booking.dayId = undefined;
+    });
     itinerary.days.pull({ _id: dayId });
     return itinerary.save();
   }
