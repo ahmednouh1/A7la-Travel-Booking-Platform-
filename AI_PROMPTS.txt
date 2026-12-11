@@ -571,3 +571,46 @@ second like or report, 403 on others' content,
 400 on a fake image). I removed the test
 accounts with my cleanup script.
 ================================================
+================================================
+Date: 2026-12-10
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: PAY-01, PAY-02, GEN-01
+Prompt:
+How should I structure my frontend pages (checkout, payment result, notifications and the bell) so they follow the Milestone 2 task division and reuse the helpers and components my teammates had already merged?
+How the output was used:
+Claude explained the project's existing pattern (apiClient and apiServer, requireUser, the Loading, ErrorState and EmptyState components, and the agreed routes). I used it to plan the order of my pages and to reuse those helpers instead of writing new ones.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: PAY-01, PAY-02
+Prompt:
+How should the /checkout page work so the user sees the provider policies, accepts them, and then pays in Stripe test mode, given that the frontend has no Stripe library and the backend already has a testCard option?
+How the output was used:
+Claude gave an implementation approach and example code for the checkout page, the policy view and the checkout form. I added the files to the project, reviewed them against my backend endpoints, ran tsc to check that they compile, and checked the empty and "booking not found" states in the browser together with Claude.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: PAY-01
+Prompt:
+How should the payment result page behave when the booking is confirmed later by the Stripe webhook, including the success, waiting, failed (with retry) and cancelled states?
+How the output was used:
+Claude explained why the page has to wait and re-check, and gave example code for the result page and its client component. I integrated it with the /payments endpoints, ran tsc, and checked the empty and "payment not found" states in the browser together with Claude.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: GEN-01
+Prompt:
+How can I build the notifications page (pagination and "Mark as read") and a navbar bell that shows the unread count?
+How the output was used:
+Claude provided guidance and example code for the notifications page and the bell. I added them, replaced the placeholder comment in Navbar.tsx with the bell, ran tsc, and checked the logged-in notifications page, its empty state and the redirect for logged-out users in the browser.
+================================================
