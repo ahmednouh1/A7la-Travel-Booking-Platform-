@@ -2,9 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { AuthUser } from '../../common/auth-user.interface';
+import { User } from '../../users/schemas/user.schema';
 import { SearchPublicDto } from '../dto/itinerary.dto';
 import { LIST_FIELDS, WITHOUT_CHILD_IDS } from '../itineraries.constants';
-import { escapeRegExp, paginate } from '../itineraries.helpers';
+import { escapeRegExp, paginate, transportCostItineraryMatch } from '../itineraries.helpers';
 import { Itinerary } from '../schemas/itinerary.schema';
 import { TransportCost } from '../schemas/transport-cost.schema';
 
@@ -16,6 +17,7 @@ export class PublicItinerariesService {
   constructor(
     @InjectModel(Itinerary.name) private readonly model: Model<Itinerary>,
     @InjectModel(TransportCost.name) private readonly transports: Model<TransportCost>,
+    @InjectModel(User.name) private readonly users: Model<User>,
   ) {}
 
   search(query: SearchPublicDto) {
@@ -32,7 +34,24 @@ export class PublicItinerariesService {
   async getOne(id: string) {
     const itinerary = await this.model.findOne({ _id: id, isPublic: true }).lean();
     if (!itinerary) throw new NotFoundException('Public itinerary not found');
-    return itinerary;
+
+    const authorId = itinerary.originalAuthor ?? itinerary.owner;
+    const [author, transportCosts] = await Promise.all([
+      this.users.findById(authorId, 'firstName lastName').lean(),
+      this.transports.aggregate<TransportCost>([
+        { $match: transportCostItineraryMatch(String(itinerary._id)) },
+        { $sort: { createdAt: 1 } },
+      ]),
+    ]);
+
+    return {
+      ...itinerary,
+      attribution: {
+        authorName: author ? `${author.firstName} ${author.lastName}`.trim() : null,
+        isClone: Boolean(itinerary.clonedFrom),
+      },
+      transportCosts,
+    };
   }
 
   /** An independent PRIVATE copy that remembers where it came from. */
@@ -53,9 +72,10 @@ export class PublicItinerariesService {
       originalAuthor: source.originalAuthor ?? source.owner, // survives clones of clones
     });
 
-    const costs = await this.transports
-      .find({ itineraryId: source._id }, '-_id -itineraryId -createdAt -updatedAt -__v')
-      .lean();
+    const costs = await this.transports.aggregate<TransportCost>([
+      { $match: transportCostItineraryMatch(String(source._id)) },
+      { $project: { _id: 0, itineraryId: 0, createdAt: 0, updatedAt: 0, __v: 0 } },
+    ]);
     if (costs.length) {
       await this.transports.insertMany(costs.map((cost) => ({ ...cost, itineraryId: copy._id })));
     }

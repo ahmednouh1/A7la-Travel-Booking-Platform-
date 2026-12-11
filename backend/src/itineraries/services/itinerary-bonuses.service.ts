@@ -4,13 +4,16 @@ import { Connection, Model, Types } from 'mongoose';
 import PDFDocument from 'pdfkit';
 import type { AuthUser } from '../../common/auth-user.interface';
 import { AttachBookingDto } from '../dto/itinerary.dto';
+import { transportCostItineraryMatch } from '../itineraries.helpers';
 import { Itinerary } from '../schemas/itinerary.schema';
+import { TransportCost } from '../schemas/transport-cost.schema';
 import { ItinerariesService } from './itineraries.service';
 
 @Injectable()
 export class ItineraryBonusesService {
   constructor(
     @InjectModel(Itinerary.name) private readonly model: Model<Itinerary>,
+    @InjectModel(TransportCost.name) private readonly transports: Model<TransportCost>,
     @InjectConnection() private readonly connection: Connection,
     private readonly itineraries: ItinerariesService,
   ) {}
@@ -56,6 +59,10 @@ export class ItineraryBonusesService {
 
   async createPdf(id: string, user: AuthUser): Promise<Buffer> {
     const itinerary = await this.itineraries.findOwned(id, user);
+    const transportCosts = await this.transports.aggregate<TransportCost>([
+      { $match: transportCostItineraryMatch(String(itinerary._id)) },
+      { $sort: { createdAt: 1 } },
+    ]);
 
     return new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ margin: 50 });
@@ -81,6 +88,26 @@ export class ItineraryBonusesService {
 
         for (const budget of day.budgets) {
           doc.text(`- ${budget.category}: ${budget.amount} ${budget.currency}${budget.description ? ` - ${budget.description}` : ''}`);
+        }
+      }
+
+      if (transportCosts.length > 0) {
+        doc.moveDown();
+        doc.fontSize(14).text('Intercity transport costs');
+        doc.fontSize(10);
+        for (const cost of transportCosts) {
+          doc.text(`${cost.fromCity} to ${cost.toCity} (${cost.mode}): ${cost.amount} ${cost.currency}${cost.notes ? ` - ${cost.notes}` : ''}`);
+        }
+      }
+
+      if (itinerary.bookings?.length) {
+        doc.moveDown();
+        doc.fontSize(14).text('Attached bookings');
+        doc.fontSize(10);
+        for (const booking of itinerary.bookings) {
+          const day = itinerary.days.find((item) => String(item._id) === String(booking.dayId));
+          const dayLabel = day ? ` · Day ${day.dayNumber}: ${day.city}` : '';
+          doc.text(`${booking.bookingType} booking ${booking.bookingId}${dayLabel}`);
         }
       }
 

@@ -8,11 +8,33 @@ import { ErrorState } from '@/components/ErrorState';
 import { Loading } from '@/components/Loading';
 import { ApiError } from '@/lib/api-error';
 import { apiPublicServer } from '@/lib/api.server';
-import type { Day, Itinerary } from '@/lib/itinerary-types';
+import type { Day, PublicItinerary } from '@/lib/itinerary-types';
 import { CloneItineraryButton } from './CloneItineraryButton';
-
 import { Favourite } from '@/components/favourites/Favourite';
-export const metadata: Metadata = { title: 'Public itinerary' };
+import { ActivityImageGallery } from '../../ActivityImageGallery';
+
+const isMongoId = (id: string) => /^[0-9a-fA-F]{24}$/.test(id);
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  if (!isMongoId(id)) return { title: 'Public itinerary not found' };
+
+  try {
+    const trip = await getPublicItinerary(id);
+    const title = `${trip.title} in ${trip.country}`;
+    const description = `Explore ${trip.title} in ${trip.country}, starting ${trip.startDate.slice(0, 10)}. See its activities, estimated costs, and intercity transport details.`;
+    return {
+      title,
+      description,
+      openGraph: { title: `${title} | A7la Travel`, description, type: 'website' },
+    };
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 400 || error.status === 404)) {
+      return { title: 'Public itinerary not found' };
+    }
+    throw error;
+  }
+}
 
 export default function PublicItineraryPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -24,7 +46,7 @@ export default function PublicItineraryPage({ params }: { params: Promise<{ id: 
 
 async function PublicItineraryContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  let trip: Itinerary;
+  let trip: PublicItinerary;
   try {
     trip = await getPublicItinerary(id);
   } catch (error) {
@@ -43,6 +65,10 @@ async function PublicItineraryContent({ params }: { params: Promise<{ id: string
           <p className="text-sm text-gray-600">
             {trip.country} · starts {formatDate(trip.startDate)}
           </p>
+          <p className="text-sm text-gray-600">
+            {trip.attribution.isClone ? 'Originally created by' : 'Shared by'}{' '}
+            {trip.attribution.authorName ?? 'an unavailable author'}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <Favourite targetType="ITINERARY" targetId={trip._id} />
@@ -57,6 +83,21 @@ async function PublicItineraryContent({ params }: { params: Promise<{ id: string
           {trip.days.map((day) => <PublicDay key={day._id} day={day} />)}
         </ol>
       )}
+      {trip.transportCosts.length > 0 && (
+        <section className="space-y-3 rounded-md border p-4">
+          <h2 className="font-semibold">Intercity transport costs</h2>
+          <ul className="space-y-2 text-sm">
+            {trip.transportCosts.map((cost) => (
+              <li key={cost._id} className="rounded-md bg-gray-50 p-3">
+                <p className="font-medium">{cost.fromCity} to {cost.toCity} · {cost.mode}</p>
+                <p className="text-gray-600">
+                  {cost.amount} {cost.currency}{cost.notes ? ` · ${cost.notes}` : ''}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </article>
   );
 }
@@ -64,7 +105,7 @@ async function PublicItineraryContent({ params }: { params: Promise<{ id: string
 async function getPublicItinerary(id: string) {
   'use cache';
   cacheLife('hours');
-  return apiPublicServer<Itinerary>(`/itineraries/public/${id}`);
+  return apiPublicServer<PublicItinerary>(`/itineraries/public/${id}`);
 }
 
 function PublicDay({ day }: { day: Day }) {
@@ -82,11 +123,14 @@ function PublicDay({ day }: { day: Day }) {
         ) : (
           <ul className="list-disc pl-5 text-sm">
             {day.activities.map((activity) => (
-              <li key={activity._id}>
-                {activity.startTime && `${activity.startTime} `}
-                {activity.title}
-                {activity.location && ` · ${activity.location}`}
-                {activity.description && <p className="text-gray-600">{activity.description}</p>}
+              <li key={activity._id} className="space-y-2 py-1">
+                <div>
+                  {activity.startTime && `${activity.startTime} `}
+                  {activity.title}
+                  {activity.location && ` · ${activity.location}`}
+                  {activity.description && <p className="text-gray-600">{activity.description}</p>}
+                </div>
+                <ActivityImageGallery activityTitle={activity.title} images={activity.images} />
               </li>
             ))}
           </ul>

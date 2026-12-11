@@ -8,11 +8,10 @@ import { inputClass } from '@/components/FormField';
 import { apiClient } from '@/lib/api.client';
 import { ApiError } from '@/lib/api-error';
 import type { ActivityImage } from '@/lib/itinerary-types';
+import { itineraryImageUrl } from '@/lib/itinerary-image-url';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGES = 5;
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
-const imageUrl = (path: string) => new URL(path, `${API_URL}/`).toString();
 
 export function ActivityImages({ activityId, images }: { activityId: string; images: ActivityImage[] }) {
   const router = useRouter();
@@ -91,9 +90,9 @@ export function ActivityImages({ activityId, images }: { activityId: string; ima
         <ul className="flex flex-wrap gap-3">
           {images.map((image, index) => (
             <li key={image._id} className="flex items-start gap-2 rounded-md border p-2">
-              <a href={imageUrl(image.url)} target="_blank" rel="noreferrer" aria-label={`Open activity image ${index + 1}`}>
+              <a href={itineraryImageUrl(image.url)} target="_blank" rel="noreferrer" aria-label={`Open activity image ${index + 1}`}>
                 <Image
-                  src={imageUrl(image.url)}
+                  src={itineraryImageUrl(image.url)}
                   alt={`Activity image ${index + 1}`}
                   width={128}
                   height={96}
