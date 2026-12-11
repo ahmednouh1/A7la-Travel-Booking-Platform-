@@ -20,6 +20,8 @@ import { ReportsModule } from '../reports/reports.module';
 import { AdminReportsController } from './admin-reports.controller';
 import { AdminContentController } from './admin-content.controller';
 import { AdminReportsService } from './admin-reports.service';
+import { AdminAnalyticsController } from './admin-analytics.controller';
+import { AdminAnalyticsService } from './admin-analytics.service';
 
 @Module({
   imports: [
@@ -41,7 +43,8 @@ import { AdminReportsService } from './admin-reports.service';
     AdminBookingsController,
     AdminReportsController,
     AdminContentController,
+    AdminAnalyticsController,
   ],
-  providers: [AdminService, AdminProvidersService, RolesGuard, AdminBookingsService, AdminReportsService,],
+  providers: [AdminService, AdminProvidersService, RolesGuard, AdminBookingsService, AdminReportsService, AdminAnalyticsService,],
 })
 export class AdminModule {}
