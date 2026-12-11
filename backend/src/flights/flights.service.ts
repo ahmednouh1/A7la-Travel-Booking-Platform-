@@ -12,6 +12,7 @@ import { CreateAirlineDto, UpdateAirlineDto } from './dto/airline.dto';
 import { CreateFlightDto, UpdateCabinDto, UpdateFlightDto } from './dto/flight.dto';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
 import { Role } from '../common/role.enum';
+import { FlightBooking, FlightBookingDocument, FlightBookingStatus } from '../flight-bookings/schemas/flight-booking.schema';
 
 @Injectable()
 export class FlightsService {
@@ -19,6 +20,7 @@ export class FlightsService {
     @InjectModel(Airline.name) private readonly airlines: Model<AirlineDocument>,
     @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
     @InjectModel(Airport.name) private readonly airports: Model<AirportDocument>,
+    @InjectModel(FlightBooking.name) private readonly flightBookings: Model<FlightBookingDocument>,
   ) {}
 
   private async airlineAccess(airlineId: string, user: AuthUser) {
@@ -156,6 +158,25 @@ export class FlightsService {
     return { items, returnFlights, total, page: pageNo, limit: pageSize, pages: Math.ceil(total / pageSize), tripType };
   }
 
+  // Airline moderator dashboard: all flights of one airline, newest departure first, paginated
+  async listAirlineFlights(airlineId: string, query: Record<string, string | undefined>, user: AuthUser) {
+    if (!Types.ObjectId.isValid(airlineId)) throw new BadRequestException('Invalid airline id');
+    await this.airlineAccess(airlineId, user);
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    // airlineId may be stored as an ObjectId or as a string, so match both forms
+    const filter: Record<string, unknown> = { airlineId: { $in: [new Types.ObjectId(airlineId), airlineId] as any[] } };
+    if (query.status) {
+      if (!['SCHEDULED', 'DELAYED', 'CANCELLED'].includes(query.status)) throw new BadRequestException('Invalid status');
+      filter.status = query.status;
+    }
+    const [items, total] = await Promise.all([
+      this.flights.find(filter).sort({ departureAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      this.flights.countDocuments(filter),
+    ]);
+    return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+
   async getFlight(id: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
     const flight = await this.flights.findById(id).populate('airlineId', 'name code').lean();
@@ -223,19 +244,58 @@ export class FlightsService {
     if (dto.cabin !== undefined) cabin.cabin = dto.cabin;
     return flight.save();
   }
+  // FLT-29: bookings of one flight (only the airline's moderator or an admin)
   async bookings(id: string, user: AuthUser) {
-    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
-    const flight = await this.flights.findById(id);
-    if (!flight) throw new NotFoundException('Flight not found');
-    await this.flightAccess(flight, user);
-    // Booking schema belongs to the flight-booking feature; this endpoint returns the scoped flight summary.
-    return { flightId: id, message: 'Booking records are provided by the Flight Bookings module.' };
+    const flight = await this.scopedFlight(id, user);
+    const bookings = await this.flightBookings
+      .find({
+        flightId: { $in: [flight._id, String(flight._id)] as any[] },
+        status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.PENDING_PAYMENT, FlightBookingStatus.CANCELLED] },
+      })
+      .sort({ createdAt: -1 })
+      .select('bookingReference status cabin cabinId passengerCount agreedPrice passengers.firstName passengers.lastName passengers.passengerType createdAt confirmedAt cancelledAt')
+      .lean();
+    const confirmed = bookings.filter((b) => b.status === FlightBookingStatus.CONFIRMED);
+    return {
+      flightId: id,
+      flightNumber: flight.flightNumber,
+      totalBookings: bookings.length,
+      confirmedBookings: confirmed.length,
+      confirmedPassengers: confirmed.reduce((sum, b) => sum + b.passengerCount, 0),
+      bookings,
+    };
   }
+
+  // FLT-29: CSV of the passengers on CONFIRMED bookings
   async passengerExport(id: string, user: AuthUser) {
+    const flight = await this.scopedFlight(id, user);
+    const bookings = await this.flightBookings
+      .find({ flightId: { $in: [flight._id, String(flight._id)] as any[] }, status: FlightBookingStatus.CONFIRMED })
+      .sort({ bookingReference: 1 })
+      .lean();
+    const cell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [['bookingReference', 'passengerName', 'passengerType', 'dateOfBirth', 'passportNumber', 'cabin', 'checkedBags']];
+    for (const booking of bookings) {
+      for (const p of booking.passengers) {
+        rows.push([
+          booking.bookingReference,
+          `${p.firstName} ${p.lastName}`,
+          p.passengerType,
+          p.dateOfBirth ? new Date(p.dateOfBirth).toISOString().slice(0, 10) : '',
+          p.passportNumber,
+          booking.cabin,
+          String(p.baggage?.checkedBags ?? 0),
+        ]);
+      }
+    }
+    return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+  }
+
+  private async scopedFlight(id: string, user: AuthUser) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
     const flight = await this.flights.findById(id);
     if (!flight) throw new NotFoundException('Flight not found');
     await this.flightAccess(flight, user);
-    return 'bookingReference,passengerName,passengerType,cabin\r\n';
+    return flight;
   }
 }
