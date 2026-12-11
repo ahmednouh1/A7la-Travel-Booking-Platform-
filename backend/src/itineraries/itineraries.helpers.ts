@@ -5,6 +5,10 @@ import type { PaginationQueryDto } from '../common/pagination-query.dto';
 
 export const oid = (id: string) => new Types.ObjectId(id);
 
+export const transportCostItineraryMatch = (id: string) => ({
+  $or: [{ itineraryId: oid(id) }, { itineraryId: id }],
+});
+
 /** THE ownership rule. Every private query starts from this filter. */
 export const ownedBy = (id: string, user: AuthUser) => ({ _id: id, owner: user.userId });
 

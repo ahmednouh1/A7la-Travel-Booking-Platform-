@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { AuthUser } from '../../common/auth-user.interface';
 import { CreateTransportCostDto, UpdateTransportCostDto } from '../dto/items.dto';
+import { transportCostItineraryMatch } from '../itineraries.helpers';
 import { ItinerariesService } from './itineraries.service';
 import { TransportCost } from '../schemas/transport-cost.schema';
 
@@ -17,7 +18,10 @@ export class TransportCostsService {
   /** All transport costs of one of MY itineraries (ITN-16). */
   async list(itineraryId: string, user: AuthUser) {
     await this.itineraries.assertOwned(itineraryId, user);
-    return this.model.find({ itineraryId }).sort({ createdAt: 1 }).lean();
+    return this.model.aggregate<TransportCost>([
+      { $match: transportCostItineraryMatch(itineraryId) },
+      { $sort: { createdAt: 1 } },
+    ]);
   }
 
   async add(itineraryId: string, dto: CreateTransportCostDto, user: AuthUser) {

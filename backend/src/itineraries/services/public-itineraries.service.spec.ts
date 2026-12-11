@@ -17,20 +17,57 @@ function leanQuery(result: unknown) {
 describe('PublicItinerariesService', () => {
   let model: Record<string, jest.Mock>;
   let transports: Record<string, jest.Mock>;
+  let users: Record<string, jest.Mock>;
   let service: PublicItinerariesService;
 
   beforeEach(() => {
     model = { findOne: jest.fn(), create: jest.fn() };
-    transports = { find: jest.fn(), insertMany: jest.fn() };
-    service = new PublicItinerariesService(model as any, transports as any);
+    transports = { aggregate: jest.fn().mockResolvedValue([]), insertMany: jest.fn() };
+    users = { findById: jest.fn().mockReturnValue(leanQuery({ firstName: 'Ahmed', lastName: 'Hany' })) };
+    service = new PublicItinerariesService(model as any, transports as any, users as any);
   });
 
-  it('shows a public itinerary', async () => {
-    model.findOne.mockReturnValue(leanQuery({ _id: ITINERARY_ID, isPublic: true }));
+  it('returns transport costs and author attribution for a public itinerary', async () => {
+    const owner = new Types.ObjectId(OWNER_ID);
+    const itineraryObjectId = new Types.ObjectId(ITINERARY_ID);
+    const costs = [{ fromCity: 'Cairo', toCity: 'Luxor', amount: 100, currency: 'EGP' }];
+    model.findOne.mockReturnValue(leanQuery({
+      _id: itineraryObjectId,
+      isPublic: true,
+      owner,
+      originalAuthor: null,
+      clonedFrom: null,
+    }));
+    users.findById.mockReturnValue(leanQuery({ firstName: 'Ahmed', lastName: 'Hany' }));
+    transports.aggregate.mockResolvedValue(costs);
 
-    await expect(service.getOne(ITINERARY_ID)).resolves.toEqual(
-      expect.objectContaining({ isPublic: true }),
-    );
+    await expect(service.getOne(ITINERARY_ID)).resolves.toEqual(expect.objectContaining({
+      isPublic: true,
+      attribution: { authorName: 'Ahmed Hany', isClone: false },
+      transportCosts: costs,
+    }));
+    expect(users.findById).toHaveBeenCalledWith(owner, 'firstName lastName');
+    const pipeline = transports.aggregate.mock.calls[0][0];
+    expect(pipeline[0].$match.$or[0].itineraryId.toString()).toBe(ITINERARY_ID);
+    expect(pipeline[0].$match.$or[1].itineraryId).toBe(ITINERARY_ID);
+    expect(pipeline[1]).toEqual({ $sort: { createdAt: 1 } });
+  });
+
+  it('attributes a public clone to its original author', async () => {
+    const originalAuthor = new Types.ObjectId(OWNER_ID);
+    model.findOne.mockReturnValue(leanQuery({
+      _id: ITINERARY_ID,
+      isPublic: true,
+      owner: new Types.ObjectId(USER_ID),
+      originalAuthor,
+      clonedFrom: new Types.ObjectId(),
+    }));
+    users.findById.mockReturnValue(leanQuery({ firstName: 'Original', lastName: 'Author' }));
+
+    await expect(service.getOne(ITINERARY_ID)).resolves.toEqual(expect.objectContaining({
+      attribution: { authorName: 'Original Author', isClone: true },
+    }));
+    expect(users.findById).toHaveBeenCalledWith(originalAuthor, 'firstName lastName');
   });
 
   it('rejects a missing or private public lookup', async () => {
@@ -50,7 +87,8 @@ describe('PublicItinerariesService', () => {
     };
     model.findOne.mockReturnValue({ lean: jest.fn().mockResolvedValue(source) });
     model.create.mockResolvedValue({ _id: new Types.ObjectId(), isPublic: false });
-    transports.find.mockReturnValue(leanQuery([]));
+    const cost = { fromCity: 'Cairo', toCity: 'Luxor', amount: 100, currency: 'EGP' };
+    transports.aggregate.mockResolvedValue([cost]);
 
     const copy = await service.clone(ITINERARY_ID, user);
 
@@ -60,6 +98,13 @@ describe('PublicItinerariesService', () => {
       clonedFrom: source._id,
       originalAuthor: source.owner,
     }));
+    const pipeline = transports.aggregate.mock.calls[0][0];
+    expect(pipeline[0].$match.$or[0].itineraryId.toString()).toBe(String(source._id));
+    expect(pipeline[0].$match.$or[1].itineraryId).toBe(String(source._id));
+    expect(pipeline[1]).toEqual({ $project: { _id: 0, itineraryId: 0, createdAt: 0, updatedAt: 0, __v: 0 } });
+    expect(transports.insertMany).toHaveBeenCalledWith([
+      expect.objectContaining({ ...cost, itineraryId: copy._id }),
+    ]);
     expect(copy).toEqual(expect.objectContaining({ isPublic: false }));
   });
 });

@@ -10,6 +10,7 @@ import { Loading } from '@/components/Loading';
 import { ErrorState } from '@/components/ErrorState';
 import { EmptyState } from '@/components/EmptyState';
 import { DownloadItineraryPdf } from './DownloadItineraryPdf';
+import { ActivityImageGallery } from '../ActivityImageGallery';
 
 export const metadata: Metadata = { title: 'Itinerary' };
 
@@ -90,10 +91,13 @@ function DayCard({ day }: { day: Day }) {
         ) : (
           <ul className="list-disc pl-5 text-sm">
             {day.activities.map((activity) => (
-              <li key={activity._id}>
-                {activity.startTime && `${activity.startTime} `}
-                {activity.title}
-                {activity.location && ` (${activity.location})`}
+              <li key={activity._id} className="space-y-2 py-1">
+                <p>
+                  {activity.startTime && `${activity.startTime} `}
+                  {activity.title}
+                  {activity.location && ` (${activity.location})`}
+                </p>
+                <ActivityImageGallery activityTitle={activity.title} images={activity.images} />
               </li>
             ))}
           </ul>

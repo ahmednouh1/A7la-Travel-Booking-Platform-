@@ -15,7 +15,7 @@ export enum BudgetCategory {
   export const DAY_MS = 86_400_000;
   
   /** Fields shown in list pages (no nested days, so lists stay small and fast). */
-  export const LIST_FIELDS = 'title country startDate owner originalAuthor updatedAt';
+  export const LIST_FIELDS = 'title country startDate isPublic owner originalAuthor updatedAt';
   
   /** Tells MongoDB not to send nested ids, so a clone gets fresh ones. */
   export const WITHOUT_CHILD_IDS =

@@ -18,12 +18,14 @@ import { FlightsModule } from '../flights/flights.module';
 import { FlightBookingsModule } from '../flight-bookings/flight-bookings.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { HotelsModule } from '../hotels/hotels.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
     FlightsModule,
     FlightBookingsModule,
     HotelsModule,
+    UsersModule,
     UploadsModule,
     MongooseModule.forFeature([
       { name: Itinerary.name, schema: ItinerarySchema },

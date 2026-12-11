@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/ErrorState';
 import { EmptyState } from '@/components/EmptyState';
 import { Pagination } from '@/components/Pagination';
 import { CreateItineraryForm } from './CreateItineraryForm';
+import { DeleteItineraryButton } from './DeleteItineraryButton';
 
 export const metadata: Metadata = { title: 'My itineraries' };
 
@@ -44,7 +45,7 @@ async function ItineraryList({ searchParams }: { searchParams: Promise<{ page?: 
     <>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data.items.map((trip) => (
-          <li key={trip._id} className="rounded-md border p-4 hover:bg-gray-50 hover:text-black">
+          <li key={trip._id} className="rounded-md border p-4">
             <Link href={`/itineraries/${trip._id}`} className="block space-y-1">
               <h2 className="font-semibold">{trip.title}</h2>
               <p className="text-sm text-gray-500">
@@ -54,6 +55,9 @@ async function ItineraryList({ searchParams }: { searchParams: Promise<{ page?: 
                 {trip.isPublic ? 'Public' : 'Private'}
               </span>
             </Link>
+            <div className="mt-3 flex justify-end">
+              <DeleteItineraryButton itineraryId={trip._id} title={trip.title} />
+            </div>
           </li>
         ))}
       </ul>

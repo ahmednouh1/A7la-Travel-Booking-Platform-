@@ -1,10 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { TransportMode } from '../itineraries.constants';
 
 @Schema({ timestamps: true })
 export class TransportCost {
-  @Prop({ type: Types.ObjectId, ref: 'Itinerary', required: true, index: true }) itineraryId: Types.ObjectId;
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Itinerary', required: true, index: true }) itineraryId: Types.ObjectId;
   @Prop({ required: true, trim: true }) fromCity: string;
   @Prop({ required: true, trim: true }) toCity: string;
   @Prop({ type: String, enum: Object.values(TransportMode), default: TransportMode.OTHER }) mode: TransportMode;

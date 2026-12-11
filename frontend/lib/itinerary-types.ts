@@ -1,4 +1,6 @@
 ﻿/** Shapes returned by the itineraries API (backend/src/itineraries). */
+import type { TransportCost } from './budget-types';
+
 export type ActivityImage = { _id: string; url: string };
 
 export type Activity = {
@@ -6,8 +8,8 @@ export type Activity = {
   title: string;
   description?: string;
   location?: string;
-  startTime?: string;
-  endTime?: string;
+  startTime?: string | null;
+  endTime?: string | null;
   images: ActivityImage[];
 };
 
@@ -42,6 +44,11 @@ export type ItinerarySummary = {
 export type AttachedBooking = { bookingType: 'flight' | 'hotel'; bookingId: string; dayId?: string };
 
 export type Itinerary = ItinerarySummary & { days: Day[]; bookings?: AttachedBooking[] };
+
+export type PublicItinerary = Itinerary & {
+  attribution: { authorName: string | null; isClone: boolean };
+  transportCosts: TransportCost[];
+};
 
 export type Paginated<T> = {
   items: T[];
