@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getSession } from '@/lib/session';
 import { LogoutButton } from './LogoutButton';
-
+import { NotificationBell } from './NotificationBell';
 /** If the backend is down we show the guest navbar instead of crashing every page. */
 async function safeSession() {
   try {
@@ -54,7 +54,7 @@ export async function Navbar() {
         <div className="flex items-center gap-3 text-sm">
           {user ? (
             <>
-              {/* Hamza Hazem: <NotificationBell /> goes here */}
+              <NotificationBell />
               <Link href="/profile" className="text-gray-600 hover:underline" title="My profile">
                 {user.email}
               </Link>
