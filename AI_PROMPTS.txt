@@ -386,3 +386,335 @@ Add a testCard option so a payment can be completed from Swagger, and a job that
 Used the code for the test card (test keys only) and the expiry job, and connected flight bookings through the booking adapter.
 Review the webhook for duplicate Stripe events and fix any problem.
 Used the review to make the success handler idempotent with one atomic update.
+
+Abdelrahman (Milestone 2, FLT-19 to FLT-26): Used an AI coding assistant to implement the flight booking frontend flow against the existing flight-bookings API, including seat holds, passenger details, booking list and details, cancellation confirmation/refund display, and printable confirmed e-tickets. Reviewed the generated changes and aligned endpoint payloads with the backend DTOs and response shapes.
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-19
+
+Prompt:
+How can a Next.js page be protected so only one role can open it?
+
+How the output was used:
+Used the explanation to write proxy.ts and
+requireUser(), so guests go to /login and
+wrong roles go to their own home page.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-04
+
+Prompt:
+What is meant by sending the httpOnly cookie with fetch from the browser?
+
+How the output was used:
+Used the explanation to call the backend with
+credentials: 'include' on the login, register
+and profile pages.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-08
+
+Prompt:
+Explain to me how to validate a password the same way on the frontend and the backend.
+
+How the output was used:
+Used the explanation to copy the backend
+password rules into one zod schema used by
+the register and change-password forms.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: HTL-24
+
+Prompt:
+How can the reviews list be sorted and split into pages using the URL?
+
+How the output was used:
+Used the explanation to build the hotel reviews
+page with sort links and the shared Pagination
+component.
+================================================
+================================================
+Date: 2026-12-02
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: HTL-23
+
+Prompt:
+How can a user edit or delete only their own review in the UI?
+
+How the output was used:
+Used the explanation to show Edit and Delete
+only to the author (and Delete to admins), with
+a confirmation before deleting.
+================================================
+================================================
+Date: 2026-12-10
+Student: Kirolous Bassem Ekladious
+Tool: Claude
+Related Requirement: ACC-07a
+
+Prompt:
+How can the admin set a temporary password for a user from the accounts page?
+
+How the output was used:
+Used the explanation to add the Reset password
+button to each row of the admin accounts page.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: GEN-08, GEN-09
+
+Prompt:
+Help me build a ReportButton and an ImageUpload component that my teammates can reuse.
+
+How the output was used:
+Used the code for both components, then
+checked the file type and size rules, the
+login link for guests and the 409 case,
+and shared the props with Kero and Ahmed.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-02, BLG-08, BLG-09
+
+Prompt:
+How can the blog list and tag pages read search parameters with cacheComponents enabled in Next.js 16?
+
+How the output was used:
+Used the explanation and code to build /blog
+and /tags/[tag] with search, pagination and
+loading, error and empty states.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-02, BLG-05, BLG-06, BLG-07
+
+Prompt:
+How can a post page use ISR without caching drafts or another user's likes?
+
+How the output was used:
+Used the code to cache only the public post,
+load drafts without cache, and load likes
+and comments in a client component.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01, BLG-04, BLG-08, BLG-10
+
+Prompt:
+Help me build one editor for new and edit post pages with react-hook-form and zod, plus image management.
+
+How the output was used:
+Used the code for PostEditor and the images
+section, checked the limits against my
+backend and ran tsc, lint and the build.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-03, BLG-04, BLG-12
+
+Prompt:
+Review my plan for the My posts page and the public author page and help me implement them.
+
+How the output was used:
+Used the code to build /blog/mine with delete
+confirmation and /authors/[id] with ISR,
+then tested both in the browser.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01 to BLG-12, GEN-08, GEN-09
+
+Prompt:
+Write me a checklist to test the full blog workflow with two accounts.
+
+How the output was used:
+Used the checklist to test my pages in the
+browser, then removed the test data with
+my cleanup script.
+================================================
+================================================
+Date: 2026-12-11
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01 to BLG-12, GEN-08, GEN-09
+
+Prompt:
+Run the blog workflow against my local app on develop and tell me which checks pass or fail.
+
+How the output was used:
+Claude ran the checks; all passed (409 on a
+second like or report, 403 on others' content,
+400 on a fake image). I removed the test
+accounts with my cleanup script.
+================================================
+================================================
+Date: 2026-12-11
+Student: Ahmed Hany
+Tool: GitHub Copilot (Copilot SDK in VS Code)
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-27, ITN-28, GEN-08
+
+Prompt:
+Complete and audit the Itineraries frontend module against the project requirements: support editing itinerary days and activities, deleting itineraries, displaying uploaded activity images, showing public transport costs and clone attribution, including costs and bookings in PDF exports, and adding itinerary-specific SEO metadata. Verify the authenticated flows and fix issues found.
+
+How the output was used:
+Used to implement the itinerary UI features and fix transport-cost relation compatibility and itinerary-list visibility. Authenticated core flows were exercised; 17 focused backend tests and the backend build passed. Booking attachment could not be verified because the test account had no confirmed bookings.
+================================================
+
+================================================
+Date: 2026-12-10
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: PAY-01, PAY-02, GEN-01
+Prompt:
+How should I structure my frontend pages (checkout, payment result, notifications and the bell) so they follow the Milestone 2 task division and reuse the helpers and components my teammates had already merged?
+How the output was used:
+Claude explained the project's existing pattern (apiClient and apiServer, requireUser, the Loading, ErrorState and EmptyState components, and the agreed routes). I used it to plan the order of my pages and to reuse those helpers instead of writing new ones.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: PAY-01, PAY-02
+Prompt:
+How should the /checkout page work so the user sees the provider policies, accepts them, and then pays in Stripe test mode, given that the frontend has no Stripe library and the backend already has a testCard option?
+How the output was used:
+Claude gave an implementation approach and example code for the checkout page, the policy view and the checkout form. I added the files to the project, reviewed them against my backend endpoints, ran tsc to check that they compile, and checked the empty and "booking not found" states in the browser together with Claude.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: PAY-01
+Prompt:
+How should the payment result page behave when the booking is confirmed later by the Stripe webhook, including the success, waiting, failed (with retry) and cancelled states?
+How the output was used:
+Claude explained why the page has to wait and re-check, and gave example code for the result page and its client component. I integrated it with the /payments endpoints, ran tsc, and checked the empty and "payment not found" states in the browser together with Claude.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Hamza Hazem
+Tool: Claude
+Related Requirement: GEN-01
+Prompt:
+How can I build the notifications page (pagination and "Mark as read") and a navbar bell that shows the unread count?
+How the output was used:
+Claude provided guidance and example code for the notifications page and the bell. I added them, replaced the placeholder comment in Navbar.tsx with the bell, ran tsc, and checked the logged-in notifications page, its empty state and the redirect for logged-out users in the browser.
+================================================
+
+================================================
+Date: 2026-12-08
+Student: Ali Matar
+Tool: Claude
+Related Requirement: GEN-07, GEN-09/10 (shared UI components)
+Prompt:
+Create reusable TypeScript React components: Loading, ErrorState,
+EmptyState, ConfirmDialog (for delete/cancel/suspend) and Pagination.
+They must be simple, accessible, and styled consistently so all team
+members can reuse them.
+How the output was used:
+Used the generated components as the base of the shared component library,
+then adjusted props and styling. Teammates imported them for their
+loading / error / empty / confirmation states.
+================================================
+
+================================================
+Date: 2026-12-08
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-13, ACC-14
+Prompt:
+Build the /admin dashboard home and /admin/accounts page (Next.js App
+Router, dynamic SSR). It lists users and moderators with filters and
+pagination, and has Suspend / Reactivate buttons with a confirmation
+dialog. Endpoints: GET /admin/accounts, PATCH .../suspend,
+PATCH .../reactivate.
+How the output was used:
+Used the code structure for the server-fetched list plus client-side
+action buttons. Wired it to Kero's api() helper and route guard, and
+fixed field names to match our Milestone 1 backend responses.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-15
+Prompt:
+Create the /admin/moderators/new form to create an airline or hotel
+moderator linked to exactly one provider (POST /admin/moderators), with
+validation and backend error messages displayed. Also build
+/admin/providers to deactivate and reactivate airlines and hotels.
+How the output was used:
+Used the form and validation approach. The provider dropdown was changed
+to load from our airline and hotel endpoints.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-16, GEN-09/10
+Prompt:
+Build /admin/reports to list reports, dismiss a report or take action, and
+delete the reported content (GET /admin/reports, PATCH /admin/reports/:id,
+DELETE /admin/content/:type/:id). Include confirmation before deleting and
+an empty state.
+How the output was used:
+Used the page layout and action flow. Adapted the content-type handling
+(post / comment / review / itinerary) to the report types in our backend.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-17
+Prompt:
+Build /admin/bookings (inspect all bookings) and /admin/audit-logs
+(paginated audit log) pages with filters, loading / error / empty states.
+How the output was used:
+Used the table and pagination structure for both pages. Added our own
+filter fields to match the audit log schema.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Ali Matar
+Tool: Claude
+Related Requirement: Admin analytics (Bonus)
+Prompt:
+Design a GET /admin/analytics endpoint (bookings per day, revenue, top
+destinations, users by role) and a /admin/analytics page with charts.
+Suggest the aggregation approach for our database.
+How the output was used:
+Used the aggregation ideas for the backend endpoint and the chart layout
+for the dashboard page. Queries were tested and corrected against our
+real data.
+================================================

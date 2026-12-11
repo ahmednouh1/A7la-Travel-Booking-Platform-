@@ -59,7 +59,9 @@ export class ItinerariesService {
   async remove(id: string, user: AuthUser) {
     const deleted = await this.model.findOneAndDelete(ownedBy(id, user));
     if (!deleted) throw new NotFoundException('Itinerary not found');
-    await this.transports.deleteMany({ itineraryId: deleted._id });
+    await this.transports.collection.deleteMany({
+      itineraryId: { $in: [String(deleted._id), deleted._id] },
+    });
     return { message: 'Itinerary deleted' };
   }
 }

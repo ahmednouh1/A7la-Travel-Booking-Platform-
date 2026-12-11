@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { FlightsService } from './flights.service';
 import { CreateAirlineDto, UpdateAirlineDto } from './dto/airline.dto';
@@ -30,6 +30,14 @@ export class FlightsController {
   @Roles(Role.ADMIN, Role.AIRLINE_MOD)
   updateAirline(@Param('id') id: string, @Body() dto: UpdateAirlineDto, @CurrentUser() user: AuthUser) {
     return this.service.updateAirline(id, dto, user);
+  }
+
+  @Get('airlines/:id/flights')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN, Role.AIRLINE_MOD)
+  @ApiOperation({ summary: "List an airline's flights for its moderator dashboard (FLT-03, FLT-05)" })
+  listAirlineFlights(@Param('id') id: string, @Query() query: Record<string, string | undefined>, @CurrentUser() user: AuthUser) {
+    return this.service.listAirlineFlights(id, query, user);
   }
 
   @Get('airports')

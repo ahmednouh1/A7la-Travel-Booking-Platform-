@@ -1,10 +1,8 @@
-# A7la Travel Booking Platform – Backend (Milestone 1)
+# A7la Travel Booking Platform
 
 Software Project I – Winter 2026, German International University (GIU)
 
-A travel planning and booking platform: flight and hotel search and booking, Stripe payments and refunds, itinerary planning with budgets, a travel blog, and admin moderation.
-
-**Milestone 1 = backend and REST API.** Everything is tested through **Swagger UI**.
+A full-stack travel planning and booking platform with flight and hotel search and booking, Stripe payments and refunds, itinerary planning with budgets, a travel blog, and admin moderation. The repository includes a NestJS REST API and a Next.js web frontend.
 
 ---
 
@@ -12,7 +10,8 @@ A travel planning and booking platform: flight and hotel search and booking, Str
 
 | Layer | Technology |
 |---|---|
-| Framework | NestJS (TypeScript), MVC: modules, controllers, services, schemas |
+| Backend | NestJS (TypeScript), modules, controllers, services, schemas |
+| Frontend | Next.js and React (TypeScript) |
 | Database | MongoDB Atlas (Mongoose) – one shared team database |
 | Auth | JWT stored in an **httpOnly cookie** (`access_token`), role-based guards |
 | Payments | Stripe (**test mode**) |
@@ -29,6 +28,7 @@ A7la-Travel-Booking-Platform-/
 │   ├── src/                 # NestJS source, one folder per feature module
 │   ├── reference-data/      # Official CSVs: Countries, Cities, Airports, Attractions
 │   └── test/
+├── frontend/                # Next.js web application
 ├── docs/
 ├── AI_PROMPTS.txt           # AI usage log (required by the course)
 ├── .env.example             # Environment variable names (no secrets)
@@ -51,6 +51,8 @@ cd A7la-Travel-Booking-Platform-
 git checkout develop
 cd backend
 npm install
+cd ../frontend
+npm install
 ```
 
 ### 3. Create `backend/.env`
@@ -72,23 +74,40 @@ cp ../.env.example .env
 
 > `backend/.env` is in `.gitignore` and must never be committed.
 
+The frontend uses `http://localhost:3001/api` by default. To use a different API URL, set `NEXT_PUBLIC_API_URL` in `frontend/.env.local`.
+
 ### 4. Seed the database
+From `backend/`:
 ```bash
 npm run seed:reference-data   # countries, cities, airports (with IANA time zones), attractions
 npm run seed:admin            # creates the first ADMIN from ADMIN_EMAIL / ADMIN_PASSWORD
 ```
 Both scripts are safe to run again (they do not create duplicates). Admins cannot self-register, so `seed:admin` is the only way to create the first admin.
 
-### 5. Run the API
+### 5. Run the applications
+Start the backend from `backend/`:
 ```bash
 npm run start:dev
 ```
 - API base URL: `http://localhost:3001/api`
 - **Swagger UI: http://localhost:3001/api/docs**
 
-### 6. Run the tests
+In a second terminal, start the frontend from `frontend/`:
+```bash
+npm run dev
+```
+- Web application: `http://localhost:3000`
+
+### 6. Run checks
+From `backend/`:
 ```bash
 npm test
+```
+From `frontend/`:
+```bash
+npm run lint
+npx tsc --noEmit
+npm run build
 ```
 
 ---
@@ -135,10 +154,10 @@ All routes are prefixed with `/api`. Requirement IDs refer to the official requi
 | **Hotel reviews** | `hotel-bookings/:id/review`, `reviews/:id` (PATCH / DELETE), `hotels/:id/reviews` | HTL-23, HTL-24 |
 | **Payments & refunds** | `bookings/:type/:id/policies`, `accept-policies`, `payments`, `payments/:id/retry`, `payments/webhook`, `refunds/:id` | PAY-01–03 |
 | **Notifications** | in-app notifications for the logged-in user | GEN |
-| **Itineraries** | `itineraries` (CRUD, days, reorder, activities, images, budgets, transport costs, budget summary, public search, clone, hotel / flight search) | ITN-01–26 |
+| **Itineraries** | `itineraries` (CRUD, days, reorder, activities, images, budgets, intercity costs, budget summary, public search/detail, clone, hotel / flight search) | ITN-01–28 |
 | **Blog** | `posts`, comments, likes, images, `tags/:tag/posts`, `authors/:id`, `reports` | BLG-01–12, GEN-08, GEN-09 |
 
-Optional bonus features implemented: itinerary PDF export and attaching bookings to itineraries (ITN-27, ITN-28).
+Optional itinerary bonuses implemented: PDF export (including intercity transport costs and attached booking references) and attaching confirmed bookings to itinerary days (ITN-27, ITN-28). Public itinerary pages show intercity costs and creator/original-author attribution.
 
 ### Key business rules
 - Concurrency-safe flight seat holds and hotel room inventory (no overbooking or double booking); expired holds are released automatically.

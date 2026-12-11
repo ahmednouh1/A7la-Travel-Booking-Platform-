@@ -4,19 +4,24 @@ import { Connection, Model, Types } from 'mongoose';
 import PDFDocument from 'pdfkit';
 import type { AuthUser } from '../../common/auth-user.interface';
 import { AttachBookingDto } from '../dto/itinerary.dto';
+import { transportCostItineraryMatch } from '../itineraries.helpers';
 import { Itinerary } from '../schemas/itinerary.schema';
+import { TransportCost } from '../schemas/transport-cost.schema';
 import { ItinerariesService } from './itineraries.service';
 
 @Injectable()
 export class ItineraryBonusesService {
   constructor(
     @InjectModel(Itinerary.name) private readonly model: Model<Itinerary>,
+    @InjectModel(TransportCost.name) private readonly transports: Model<TransportCost>,
     @InjectConnection() private readonly connection: Connection,
     private readonly itineraries: ItinerariesService,
   ) {}
 
   async attachBooking(id: string, dto: AttachBookingDto, user: AuthUser) {
     const itinerary = await this.itineraries.findOwned(id, user);
+    const dayExists = itinerary.days.some((day) => String(day._id) === dto.dayId);
+    if (!dayExists) throw new NotFoundException('Itinerary day not found');
 
     if (dto.bookingType === 'hotel') {
       const HotelBooking = this.connection.models.HotelBooking;
@@ -28,8 +33,16 @@ export class ItineraryBonusesService {
         bookingStatus: 'CONFIRMED',
       }).lean();
       if (!booking) throw new NotFoundException('Confirmed hotel booking not found');
-    } else {
-      throw new BadRequestException('Flight booking attachment is unavailable until the Flight Booking module is merged');
+    } else if (dto.bookingType === 'flight') {
+      const FlightBooking = this.connection.models.FlightBooking;
+      if (!FlightBooking) throw new BadRequestException('Flight booking module is not available');
+
+      const booking = await FlightBooking.findOne({
+        _id: dto.bookingId,
+        userId: user.userId,
+        status: 'CONFIRMED',
+      }).lean();
+      if (!booking) throw new NotFoundException('Confirmed flight booking not found');
     }
 
     const bookingId = new Types.ObjectId(dto.bookingId);
@@ -39,13 +52,17 @@ export class ItineraryBonusesService {
     if (alreadyAttached) throw new BadRequestException('Booking is already attached to this itinerary');
 
     itinerary.bookings ??= [];
-    itinerary.bookings.push({ bookingType: dto.bookingType, bookingId });
+    itinerary.bookings.push({ bookingType: dto.bookingType, bookingId, dayId: new Types.ObjectId(dto.dayId) });
     await itinerary.save();
     return itinerary.bookings;
   }
 
   async createPdf(id: string, user: AuthUser): Promise<Buffer> {
     const itinerary = await this.itineraries.findOwned(id, user);
+    const transportCosts = await this.transports.aggregate<TransportCost>([
+      { $match: transportCostItineraryMatch(String(itinerary._id)) },
+      { $sort: { createdAt: 1 } },
+    ]);
 
     return new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ margin: 50 });
@@ -71,6 +88,26 @@ export class ItineraryBonusesService {
 
         for (const budget of day.budgets) {
           doc.text(`- ${budget.category}: ${budget.amount} ${budget.currency}${budget.description ? ` - ${budget.description}` : ''}`);
+        }
+      }
+
+      if (transportCosts.length > 0) {
+        doc.moveDown();
+        doc.fontSize(14).text('Intercity transport costs');
+        doc.fontSize(10);
+        for (const cost of transportCosts) {
+          doc.text(`${cost.fromCity} to ${cost.toCity} (${cost.mode}): ${cost.amount} ${cost.currency}${cost.notes ? ` - ${cost.notes}` : ''}`);
+        }
+      }
+
+      if (itinerary.bookings?.length) {
+        doc.moveDown();
+        doc.fontSize(14).text('Attached bookings');
+        doc.fontSize(10);
+        for (const booking of itinerary.bookings) {
+          const day = itinerary.days.find((item) => String(item._id) === String(booking.dayId));
+          const dayLabel = day ? ` · Day ${day.dayNumber}: ${day.city}` : '';
+          doc.text(`${booking.bookingType} booking ${booking.bookingId}${dayLabel}`);
         }
       }
 

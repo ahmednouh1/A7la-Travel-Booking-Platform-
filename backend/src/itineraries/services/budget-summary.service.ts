@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { AuthUser } from '../../common/auth-user.interface';
 import { FxService } from './fx.service';
-import { oid, round2, sumInto } from '../itineraries.helpers';
+import { oid, round2, sumInto, transportCostItineraryMatch } from '../itineraries.helpers';
 import { ItinerariesService } from './itineraries.service';
 import { Itinerary } from '../schemas/itinerary.schema';
 import { TransportCost } from '../schemas/transport-cost.schema';
@@ -38,7 +38,7 @@ export class BudgetSummaryService {
           amount: { $sum: '$days.budgets.amount' } } },
     ]);
     const transportRows = await this.transports.aggregate<TransportRow>([
-      { $match: { itineraryId: oid(id) } },
+      { $match: transportCostItineraryMatch(id) },
       { $group: { _id: '$currency', amount: { $sum: '$amount' } } },
     ]);
 

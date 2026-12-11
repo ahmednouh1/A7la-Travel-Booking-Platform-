@@ -139,6 +139,17 @@ export class HotelsService {
       throw new NotFoundException('Hotel not found');
     }
 
+    const bookingReference = await this.hotelBookingModel
+      .findOne({ 'rooms.roomId': roomId })
+      .select('_id')
+      .exec();
+
+    if (bookingReference) {
+      throw new ConflictException(
+        'Cannot delete a room referenced by a hotel booking',
+      );
+    }
+
     const room = await this.roomModel.findOneAndDelete({
       _id: roomId,
       hotelId: hotel._id,
@@ -227,6 +238,21 @@ export class HotelsService {
       message: 'Room availability updated successfully',
       updatedNights: results,
     };
+  }
+
+  async getHotelRooms(hotelId: string) {
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+
+    if (!hotel) {
+      throw new NotFoundException('Hotel not found');
+    }
+
+    const rooms = await this.roomModel
+      .find({ hotelId: hotel._id })
+      .sort({ roomNumber: 1 })
+      .exec();
+
+    return { hotelId: hotel._id, totalRooms: rooms.length, rooms };
   }
 
   async getHotelAvailability(hotelId: string) {
@@ -615,6 +641,14 @@ export class HotelsService {
     ) {
       throw new BadRequestException(
         'Check-out must be after check-in',
+      );
+    }
+
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    if (checkIn < today) {
+      throw new BadRequestException(
+        'Check-in date cannot be in the past',
       );
     }
 

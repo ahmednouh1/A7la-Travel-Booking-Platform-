@@ -18,6 +18,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 import { AdminModule } from './admin/admin.module';
 
+import { FavouritesModule } from './favourites/favourites.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -41,6 +42,7 @@ import { AdminModule } from './admin/admin.module';
     NotificationsModule,
     PaymentsModule,
     AdminModule,
+    FavouritesModule, // bonus
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -1,4 +1,4 @@
-import { Controller, Param, Patch, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -18,7 +18,7 @@ import { Role } from '../common/role.enum';
 import { Roles } from '../common/roles.decorator';
 import { RolesGuard } from '../common/roles.guard';
 import { AdminProvidersService } from './admin-providers.service';
-import { AdminProviderStatusResponseDto } from './dto/admin-provider-response.dto';
+import { AdminProviderListDto, AdminProviderStatusResponseDto, } from './dto/admin-provider-response.dto';
 
 const TYPE_PARAM = {
   name: 'type',
@@ -40,6 +40,17 @@ const ID_PARAM = {
 @Controller('admin/providers')
 export class AdminProvidersController {
   constructor(private readonly providers: AdminProvidersService) {}
+
+
+  @Get()
+  @ApiOperation({
+    summary: 'List airlines and hotels',
+    description: 'All airlines and hotels, active and inactive, sorted by name within each type.',
+  })
+  @ApiOkResponse({ type: AdminProviderListDto })
+  list() {
+    return this.providers.list();
+  }
 
   @Patch(':type/:id/deactivate')
   @ApiOperation({

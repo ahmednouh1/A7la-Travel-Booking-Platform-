@@ -9,7 +9,7 @@ const user = { userId: USER_ID, email: 'ahmed@test.com', role: Role.USER };
 
 describe('ItinerariesService', () => {
   let model: Record<string, jest.Mock>;
-  let transports: Record<string, jest.Mock>;
+  let transports: { collection: { deleteMany: jest.Mock } };
   let flights: Record<string, jest.Mock>;
   let hotels: Record<string, jest.Mock>;
   let service: ItinerariesService;
@@ -17,11 +17,13 @@ describe('ItinerariesService', () => {
   beforeEach(() => {
     model = {
       create: jest.fn(),
+      find: jest.fn(),
+      countDocuments: jest.fn(),
       findOne: jest.fn(),
       exists: jest.fn(),
       findOneAndDelete: jest.fn(),
     };
-    transports = { deleteMany: jest.fn() };
+    transports = { collection: { deleteMany: jest.fn() } };
     flights = { search: jest.fn() };
     hotels = { search: jest.fn() };
     service = new ItinerariesService(model as any, transports as any, flights as any, hotels as any);
@@ -46,6 +48,24 @@ describe('ItinerariesService', () => {
     expect(model.findOne).toHaveBeenCalledWith({ _id: ITINERARY_ID, owner: USER_ID });
   });
 
+  it('includes the public status in itinerary list results', async () => {
+    const items = [{ _id: ITINERARY_ID, isPublic: true }];
+    const lean = jest.fn().mockResolvedValue(items);
+    const limit = jest.fn().mockReturnValue({ lean });
+    const skip = jest.fn().mockReturnValue({ limit });
+    const sort = jest.fn().mockReturnValue({ skip });
+    model.find.mockReturnValue({ sort });
+    model.countDocuments.mockResolvedValue(1);
+
+    await expect(service.listMine(user, {} as any)).resolves.toEqual(
+      expect.objectContaining({ items }),
+    );
+    expect(model.find).toHaveBeenCalledWith(
+      { owner: USER_ID },
+      expect.stringContaining('isPublic'),
+    );
+  });
+
   it('rejects another user itinerary', async () => {
     model.findOne.mockResolvedValue(null);
 
@@ -67,10 +87,13 @@ describe('ItinerariesService', () => {
   });
 
   it('deletes the itinerary and its transport costs', async () => {
-    model.findOneAndDelete.mockResolvedValue({ _id: ITINERARY_ID });
-    transports.deleteMany.mockResolvedValue({ deletedCount: 2 });
+    const itineraryId = new Types.ObjectId(ITINERARY_ID);
+    model.findOneAndDelete.mockResolvedValue({ _id: itineraryId });
+    transports.collection.deleteMany.mockResolvedValue({ deletedCount: 2 });
 
     await expect(service.remove(ITINERARY_ID, user)).resolves.toEqual({ message: 'Itinerary deleted' });
-    expect(transports.deleteMany).toHaveBeenCalledWith({ itineraryId: ITINERARY_ID });
+    expect(transports.collection.deleteMany).toHaveBeenCalledWith({
+      itineraryId: { $in: [ITINERARY_ID, itineraryId] },
+    });
   });
 });

@@ -59,6 +59,18 @@ export class HotelsController {
     return this.hotelsService.findAll();
   }
 
+  // NEW (Milestone 2): list ALL rooms of a hotel for the moderator dashboard
+  @Get(':id/rooms')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'List all rooms of a hotel (moderator/admin)' })
+  async getHotelRooms(
+    @Param('id') hotelId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    await this.checkHotelAccess(hotelId, user);
+    return this.hotelsService.getHotelRooms(hotelId);
+  }
+
   // Get hotel availability
   @Get(':id/availability')
   @ApiOperation({ summary: 'Get availability for all rooms in a hotel' })
