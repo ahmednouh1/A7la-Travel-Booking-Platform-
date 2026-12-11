@@ -627,3 +627,94 @@ How can I build the notifications page (pagination and "Mark as read") and a nav
 How the output was used:
 Claude provided guidance and example code for the notifications page and the bell. I added them, replaced the placeholder comment in Navbar.tsx with the bell, ran tsc, and checked the logged-in notifications page, its empty state and the redirect for logged-out users in the browser.
 ================================================
+
+================================================
+Date: 2026-12-08
+Student: Ali Matar
+Tool: Claude
+Related Requirement: GEN-07, GEN-09/10 (shared UI components)
+Prompt:
+Create reusable TypeScript React components: Loading, ErrorState,
+EmptyState, ConfirmDialog (for delete/cancel/suspend) and Pagination.
+They must be simple, accessible, and styled consistently so all team
+members can reuse them.
+How the output was used:
+Used the generated components as the base of the shared component library,
+then adjusted props and styling. Teammates imported them for their
+loading / error / empty / confirmation states.
+================================================
+
+================================================
+Date: 2026-12-08
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-13, ACC-14
+Prompt:
+Build the /admin dashboard home and /admin/accounts page (Next.js App
+Router, dynamic SSR). It lists users and moderators with filters and
+pagination, and has Suspend / Reactivate buttons with a confirmation
+dialog. Endpoints: GET /admin/accounts, PATCH .../suspend,
+PATCH .../reactivate.
+How the output was used:
+Used the code structure for the server-fetched list plus client-side
+action buttons. Wired it to Kero's api() helper and route guard, and
+fixed field names to match our Milestone 1 backend responses.
+================================================
+
+================================================
+Date: 2026-12-09
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-15
+Prompt:
+Create the /admin/moderators/new form to create an airline or hotel
+moderator linked to exactly one provider (POST /admin/moderators), with
+validation and backend error messages displayed. Also build
+/admin/providers to deactivate and reactivate airlines and hotels.
+How the output was used:
+Used the form and validation approach. The provider dropdown was changed
+to load from our airline and hotel endpoints.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-16, GEN-09/10
+Prompt:
+Build /admin/reports to list reports, dismiss a report or take action, and
+delete the reported content (GET /admin/reports, PATCH /admin/reports/:id,
+DELETE /admin/content/:type/:id). Include confirmation before deleting and
+an empty state.
+How the output was used:
+Used the page layout and action flow. Adapted the content-type handling
+(post / comment / review / itinerary) to the report types in our backend.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Ali Matar
+Tool: Claude
+Related Requirement: ACC-17
+Prompt:
+Build /admin/bookings (inspect all bookings) and /admin/audit-logs
+(paginated audit log) pages with filters, loading / error / empty states.
+How the output was used:
+Used the table and pagination structure for both pages. Added our own
+filter fields to match the audit log schema.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: Ali Matar
+Tool: Claude
+Related Requirement: Admin analytics (Bonus)
+Prompt:
+Design a GET /admin/analytics endpoint (bookings per day, revenue, top
+destinations, users by role) and a /admin/analytics page with charts.
+Suggest the aggregation approach for our database.
+How the output was used:
+Used the aggregation ideas for the backend endpoint and the chart layout
+for the dashboard page. Queries were tested and corrected against our
+real data.
+================================================
