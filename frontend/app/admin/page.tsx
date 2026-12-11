@@ -10,6 +10,7 @@ const CARDS = [
   { href: '/admin/bookings', title: 'Bookings', hint: 'Inspect all flight and hotel bookings.' },
   { href: '/admin/reports', title: 'Reports', hint: 'Review reported content and take action.' },
   { href: '/admin/audit-logs', title: 'Audit logs', hint: 'See who did what, and when.' },
+  { href: '/admin/analytics', title: 'Analytics', hint: 'Bookings, revenue, top destinations and users by role.' },
 ];
 
 export default function AdminDashboardPage() {

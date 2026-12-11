@@ -29,3 +29,11 @@ export type AccountStatusChange = {
   previousStatus: AdminStatus;
   account: AdminAccount;
 };
+
+export type AdminAnalytics = {
+  days: number;
+  bookingsPerDay: { date: string; count: number }[];
+  revenuePerDay: { date: string; revenue: number }[];
+  usersByRole: { role: string; count: number }[];
+  topDestinations: { city: string; count: number }[];
+};
