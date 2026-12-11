@@ -68,10 +68,3 @@ export async function apiPublicServer<T>(
     ? (undefined as T)
     : ((await response.json()) as T);
 }
-
-/** Public server calls do not depend on the viewer's cookies. */
-export async function apiPublicServer<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`);
-  if (!response.ok) throw await toApiError(response);
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
-}
