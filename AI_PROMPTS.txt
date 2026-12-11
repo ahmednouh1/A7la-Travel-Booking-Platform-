@@ -471,3 +471,103 @@ How the output was used:
 Used the explanation to add the Reset password
 button to each row of the admin accounts page.
 ================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: GEN-08, GEN-09
+
+Prompt:
+Help me build a ReportButton and an ImageUpload component that my teammates can reuse.
+
+How the output was used:
+Used the code for both components, then
+checked the file type and size rules, the
+login link for guests and the 409 case,
+and shared the props with Kero and Ahmed.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-02, BLG-08, BLG-09
+
+Prompt:
+How can the blog list and tag pages read search parameters with cacheComponents enabled in Next.js 16?
+
+How the output was used:
+Used the explanation and code to build /blog
+and /tags/[tag] with search, pagination and
+loading, error and empty states.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-02, BLG-05, BLG-06, BLG-07
+
+Prompt:
+How can a post page use ISR without caching drafts or another user's likes?
+
+How the output was used:
+Used the code to cache only the public post,
+load drafts without cache, and load likes
+and comments in a client component.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01, BLG-04, BLG-08, BLG-10
+
+Prompt:
+Help me build one editor for new and edit post pages with react-hook-form and zod, plus image management.
+
+How the output was used:
+Used the code for PostEditor and the images
+section, checked the limits against my
+backend and ran tsc, lint and the build.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-03, BLG-04, BLG-12
+
+Prompt:
+Review my plan for the My posts page and the public author page and help me implement them.
+
+How the output was used:
+Used the code to build /blog/mine with delete
+confirmation and /authors/[id] with ISR,
+then tested both in the browser.
+================================================
+================================================
+Date: 2026-12-07
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01 to BLG-12, GEN-08, GEN-09
+
+Prompt:
+Write me a checklist to test the full blog workflow with two accounts.
+
+How the output was used:
+Used the checklist to test my pages in the
+browser, then removed the test data with
+my cleanup script.
+================================================
+================================================
+Date: 2026-12-11
+Student: Youssef Elkess
+Tool: Claude
+Related Requirement: BLG-01 to BLG-12, GEN-08, GEN-09
+
+Prompt:
+Run the blog workflow against my local app on develop and tell me which checks pass or fail.
+
+How the output was used:
+Claude ran the checks; all passed (409 on a
+second like or report, 403 on others' content,
+400 on a fake image). I removed the test
+accounts with my cleanup script.
+================================================
