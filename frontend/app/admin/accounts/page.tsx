@@ -7,6 +7,7 @@ import { Pagination } from '@/components/Pagination';
 import type { AdminAccount, PaginatedAdminAccounts } from '@/lib/admin-types';
 import { AccountFilters } from './AccountFilters';
 import { AccountActions } from './AccountActions';
+import { ResetPasswordButton } from '@/components/admin/ResetPasswordButton';
 
 export const metadata: Metadata = { title: 'Accounts' };
 
@@ -67,9 +68,9 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-medium text-blue-700">ADMIN</p>
+        <p className="text-sm font-medium text-blue-700 dark:text-blue-400">ADMIN</p>
         <h1 className="mt-1 text-2xl font-semibold">Accounts</h1>
-        <p className="mt-1 text-sm text-gray-600">
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
           {filtered.length} of {accounts.length} accounts
         </p>
       </header>
@@ -79,9 +80,9 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
       {rows.length === 0 ? (
         <EmptyState title="No accounts match" hint="Try a different search or clear the filters." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-white">
+        <div className="overflow-x-auto rounded-xl border bg-white text-gray-900">
           <table className="w-full text-left text-sm">
-            <thead className="border-b bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+            <thead className="border-b bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
               <tr>
                 <th className="px-4 py-3">Name</th>
                 <th className="px-4 py-3">Email</th>
@@ -100,12 +101,13 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
                   <td className="px-4 py-3">{account.email}</td>
                   <td className="px-4 py-3">{account.role.replaceAll('_', ' ')}</td>
                   <td className="px-4 py-3">
-                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold">{account.status}</span>
+                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-800">{account.status}</span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-3">
                       <AccountActions account={account} isSelf={account.id === me.userId} />
-                      {/* Kero: <ResetPasswordButton accountId={account.id} /> goes here */}
+                      {/* ACC-07a: admins set a temporary password (their own password is changed from /profile/password) */}
+                      {account.id !== me.userId && <ResetPasswordButton userId={account.id} email={account.email} />}
                     </div>
                   </td>
                 </tr>

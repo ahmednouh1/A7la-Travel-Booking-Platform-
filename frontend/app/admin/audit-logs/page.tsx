@@ -53,17 +53,17 @@ async function AuditLogsContent({ searchParams }: { searchParams: SearchParams }
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-medium text-blue-700">ADMIN</p>
+        <p className="text-sm font-medium text-blue-700 dark:text-blue-400">ADMIN</p>
         <h1 className="mt-1 text-2xl font-semibold">Audit logs</h1>
-        <p className="mt-1 text-sm text-gray-600">{data.total} entries, newest first</p>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{data.total} entries, newest first</p>
       </header>
 
       {data.items.length === 0 ? (
         <EmptyState title="No audit log entries yet" hint="Admin actions such as suspending an account will appear here." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-white">
+        <div className="overflow-x-auto rounded-xl border bg-white text-gray-900">
           <table className="w-full text-left text-sm">
-            <thead className="border-b bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
+            <thead className="border-b bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
               <tr>
                 <th className="px-4 py-3">When</th>
                 <th className="px-4 py-3">Action</th>
@@ -77,7 +77,7 @@ async function AuditLogsContent({ searchParams }: { searchParams: SearchParams }
                 <tr key={entry._id} className="border-b align-top last:border-0">
                   <td className="whitespace-nowrap px-4 py-3">{dateTime(entry.createdAt)}</td>
                   <td className="px-4 py-3">
-                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold">
+                    <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-800">
                       {entry.action.replaceAll('_', ' ')}
                     </span>
                   </td>
