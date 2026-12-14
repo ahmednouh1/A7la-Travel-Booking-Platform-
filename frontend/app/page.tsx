@@ -1,11 +1,22 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import type { ReactNode } from 'react';
+import { getSession } from '@/lib/session';
 
 export const metadata: Metadata = {
   title: 'Home',
   description: 'Plan itineraries, book flights and hotels, and share your trips.',
 };
+
+/** Same fallback as the Navbar: if the backend is down, treat the visitor as a guest. */
+async function safeSession() {
+  try {
+    return await getSession();
+  } catch {
+    return null;
+  }
+}
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -75,6 +86,40 @@ const STEPS = [
   { title: 'Plan and share', text: 'Build a day-by-day itinerary with a budget, then share it or write about it.' },
 ];
 
+/**
+ * Only guests see the "Create an account" call to action.
+ * This is the only part of the page that reads the session, so it lives in its
+ * own component and is wrapped in <Suspense> below. That keeps the rest of the
+ * homepage prerenderable.
+ */
+async function GuestCta() {
+  const user = await safeSession();
+  if (user) return null;
+
+  return (
+    <section className="rounded-2xl border border-gray-200 p-8 text-center dark:border-gray-800">
+      <h2 className="text-2xl font-bold">Ready to start planning?</h2>
+      <p className="mx-auto mt-2 max-w-xl text-sm text-gray-600 dark:text-gray-400">
+        Create a free account to book trips, build itineraries and share your stories.
+      </p>
+      <div className="mt-5 flex flex-wrap justify-center gap-3">
+        <Link
+          href="/register"
+          className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+        >
+          Create an account
+        </Link>
+        <Link
+          href="/itineraries/public"
+          className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-900"
+        >
+          Explore trips
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 export default function HomePage() {
   return (
     <div className="space-y-14 pb-10">
@@ -143,20 +188,9 @@ export default function HomePage() {
         </ol>
       </section>
 
-      <section className="rounded-2xl border border-gray-200 p-8 text-center dark:border-gray-800">
-        <h2 className="text-2xl font-bold">Ready to start planning?</h2>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-gray-600 dark:text-gray-400">
-          Create a free account to book trips, build itineraries and share your stories.
-        </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-3">
-          <Link href="/register" className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-            Create an account
-          </Link>
-          <Link href="/itineraries/public" className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-900">
-            Explore trips
-          </Link>
-        </div>
-      </section>
+      <Suspense fallback={null}>
+        <GuestCta />
+      </Suspense>
     </div>
   );
 }
