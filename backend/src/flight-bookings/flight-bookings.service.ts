@@ -108,7 +108,9 @@ export class FlightBookingsService {
           const claimed = await this.bookings.findOneAndUpdate(
             {
               _id: expiredHold._id,
-              status: expiredHold.status,
+              flightId: dto.flightId,
+              cabinId: dto.cabinId,
+              status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
               holdExpiresAt: { $lte: now },
             },
             { $set: { status: FlightBookingStatus.EXPIRED } },
