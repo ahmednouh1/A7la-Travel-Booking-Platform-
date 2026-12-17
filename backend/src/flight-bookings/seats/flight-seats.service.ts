@@ -55,14 +55,20 @@ export class FlightSeatsService {
       string,
       { status: SeatStatus; passengerIndex?: number }
     >();
+    const seatOfPassenger = booking.passengers.map(
+      (p) => (p as { seat?: string }).seat,
+    );
     for (const s of flightSeats) {
       const holder = String(s.bookingId);
-      if (holder === String(booking._id))
-        statusOf.set(s.seat, {
-          status: 'MINE',
-          passengerIndex: s.passengerIndex,
-        });
-      else if (liveBookingIds.has(holder))
+      if (holder === String(booking._id)) {
+        // Only the seat the booking still lists counts (a re-seeded booking starts without seats)
+        if (seatOfPassenger[s.passengerIndex] === s.seat) {
+          statusOf.set(s.seat, {
+            status: 'MINE',
+            passengerIndex: s.passengerIndex,
+          });
+        }
+      } else if (liveBookingIds.has(holder))
         statusOf.set(s.seat, { status: 'TAKEN' });
     }
 
@@ -162,6 +168,15 @@ export class FlightSeatsService {
     throw new ConflictException(
       `Seat ${seat} is already taken. Please choose another seat.`,
     );
+  }
+
+  /** A seat record is live when its booking is CONFIRMED and still lists that seat. */
+  private async isHeld(holder: FlightSeat) {
+    const owner = await this.bookings
+      .findOne({ _id: holder.bookingId, status: FlightBookingStatus.CONFIRMED })
+      .select('passengers.seat')
+      .lean<{ passengers: { seat?: string }[] }>();
+    return owner?.passengers?.[holder.passengerIndex]?.seat === holder.seat;
   }
 
   private async confirmedBookingIds(ids: Types.ObjectId[]) {
