@@ -8,11 +8,11 @@ import { z } from 'zod';
 import { apiClient } from '@/lib/api.client';
 import { ApiError } from '@/lib/api-error';
 import type { PublicUser } from '@/lib/types';
-import { nameSchema } from '@/lib/validation';
+import { CURRENCIES, nameSchema, phoneSchema } from '@/lib/validation';
 import { ErrorState } from '@/components/ErrorState';
 import { FormField, inputClass } from '@/components/FormField';
 
-const schema = z.object({ firstName: nameSchema, lastName: nameSchema });
+const schema = z.object({ firstName: nameSchema, lastName: nameSchema, phone: phoneSchema, preferredCurrency: z.enum(CURRENCIES) });
 type ProfileValues = z.infer<typeof schema>;
 
 const ROLE_LABELS: Record<string, string> = {
@@ -33,7 +33,12 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
     formState: { errors, isSubmitting, isDirty },
   } = useForm<ProfileValues>({
     resolver: zodResolver(schema),
-    defaultValues: { firstName: profile.firstName, lastName: profile.lastName },
+    defaultValues: {
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      phone: profile.phone ?? '',
+      preferredCurrency: (profile.preferredCurrency ?? 'EGP') as ProfileValues['preferredCurrency'],
+    },
   });
 
   async function onSubmit(values: ProfileValues) {
@@ -41,7 +46,12 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
     setSaved(false);
     try {
       const updated = await apiClient<PublicUser>('/users/me', { method: 'PATCH', body: values });
-      reset({ firstName: updated.firstName, lastName: updated.lastName });
+      reset({
+        firstName: updated.firstName,
+        lastName: updated.lastName,
+        phone: updated.phone ?? '',
+        preferredCurrency: (updated.preferredCurrency ?? 'EGP') as ProfileValues['preferredCurrency'],
+      });
       setSaved(true);
       router.refresh();
     } catch (error) {
@@ -68,6 +78,18 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
         </FormField>
         <FormField label="Last name" htmlFor="lastName" error={errors.lastName?.message}>
           <input id="lastName" className={inputClass} {...register('lastName')} />
+        </FormField>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <FormField label="Phone number (optional)" htmlFor="phone" error={errors.phone?.message}>
+          <input id="phone" type="tel" autoComplete="tel" placeholder="+20 100 123 4567" className={inputClass} {...register('phone')} />
+        </FormField>
+        <FormField label="Preferred currency" htmlFor="preferredCurrency" error={errors.preferredCurrency?.message}>
+          <select id="preferredCurrency" className={inputClass} {...register('preferredCurrency')}>
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
         </FormField>
       </div>
       <div className="flex items-center gap-3">

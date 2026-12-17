@@ -24,6 +24,17 @@ export class User {
   @Prop({ required: true, trim: true })
   lastName: string;
 
+  // ACC-09: optional contact phone and the currency prices are shown in
+  @Prop({ type: String, trim: true, default: null })
+  phone: string | null;
+
+  @Prop({ type: String, default: 'EGP' })
+  preferredCurrency: string;
+
+  // ACC-01: when the terms of service and privacy policy were accepted
+  @Prop({ type: Date, default: null })
+  termsAcceptedAt: Date | null;
+
   @Prop({ type: String, enum: Role, default: Role.USER })
   role: Role;
 
