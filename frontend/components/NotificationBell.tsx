@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiClient } from '@/lib/api.client';
 import type { NotificationList } from '@/lib/notification-types';
 
@@ -10,24 +10,27 @@ const REFRESH_MS = 30000;
 export function NotificationBell() {
   const [unread, setUnread] = useState(0);
 
-  const load = useCallback(async () => {
-    try {
-      const data = await apiClient<NotificationList>('/notifications?limit=1');
-      setUnread(data.unreadCount);
-    } catch {
-      // keep the last known count
-    }
-  }, []);
-
   useEffect(() => {
-    load();
-    const timer = setInterval(load, REFRESH_MS);
-    window.addEventListener('notifications:changed', load);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('notifications:changed', load);
+    let active = true;
+    // The count is set in the promise callback, never synchronously in the effect.
+    const refresh = () => {
+      apiClient<NotificationList>('/notifications?limit=1')
+        .then((data) => {
+          if (active) setUnread(data.unreadCount);
+        })
+        .catch(() => {
+          // keep the last known count
+        });
     };
-  }, [load]);
+    refresh();
+    const timer = setInterval(refresh, REFRESH_MS);
+    window.addEventListener('notifications:changed', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('notifications:changed', refresh);
+    };
+  }, []);
 
   return (
     <Link
