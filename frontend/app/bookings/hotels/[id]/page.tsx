@@ -10,6 +10,11 @@ import { CancelHotelBooking } from './CancelHotelBooking';
 
 export const metadata: Metadata = { title: 'Hotel booking' };
 
+// Module-level so the page component itself stays pure (no Date.now while rendering).
+function holdIsActive(holdExpiresAt?: string | null) {
+  return !!holdExpiresAt && new Date(holdExpiresAt).getTime() > Date.now();
+}
+
 export default async function HotelBookingPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(['USER']);
   const { id } = await params;
@@ -50,6 +55,14 @@ export default async function HotelBookingPage({ params }: { params: Promise<{ i
           <p className="font-semibold">{paymentStatusMessage(booking)}</p>
           {pending && booking.paymentStatus === 'PENDING' && booking.holdExpiresAt && <p className="mt-1">Room hold expires {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(booking.holdExpiresAt))}.</p>}
         </div>
+        {pending && holdIsActive(booking.holdExpiresAt) && (
+          <Link
+            href={`/checkout?type=hotel&bookingId=${encodeURIComponent(booking._id)}`}
+            className="inline-flex min-h-11 items-center rounded-md bg-blue-700 px-6 py-3 text-base font-semibold text-white hover:bg-blue-800"
+          >
+            {booking.paymentStatus === 'FAILED' ? 'Try payment again' : 'Pay now'}
+          </Link>
+        )}
       </section>
 
       <section className="grid gap-5 rounded-2xl border border-gray-200 bg-white p-6 text-base text-gray-900 shadow-sm sm:grid-cols-2 sm:p-7 lg:grid-cols-3">
