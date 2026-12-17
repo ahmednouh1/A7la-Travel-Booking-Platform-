@@ -32,6 +32,31 @@ export class FlightPassenger {
 }
 export const FlightPassengerSchema = SchemaFactory.createForClass(FlightPassenger);
 
+/** FLT-27 (optional): a flight change waiting for the price difference to be paid. Seats are reserved. */
+@Schema({ _id: false })
+export class PendingFlightChange {
+  @Prop({ required: true }) changeId: string;
+  @Prop({ type: Types.ObjectId, ref: 'Flight', required: true }) flightId: Types.ObjectId;
+  @Prop({ required: true }) cabinId: string;
+  @Prop({ required: true }) cabin: string;
+  @Prop({ required: true, min: 0 }) unitPrice: number;
+  @Prop({ required: true, min: 0 }) newAgreedPrice: number;
+  @Prop({ required: true }) priceDifference: number;
+  @Prop({ type: Date, required: true }) expiresAt: Date;
+}
+export const PendingFlightChangeSchema = SchemaFactory.createForClass(PendingFlightChange);
+
+/** FLT-27: one completed change, kept for the traveler and the airline. */
+@Schema({ _id: false })
+export class FlightChangeRecord {
+  @Prop({ required: true }) changeId: string;
+  @Prop({ type: Types.ObjectId, ref: 'Flight', required: true }) fromFlightId: Types.ObjectId;
+  @Prop({ type: Types.ObjectId, ref: 'Flight', required: true }) toFlightId: Types.ObjectId;
+  @Prop({ required: true }) priceDifference: number;
+  @Prop({ type: Date, required: true }) changedAt: Date;
+}
+export const FlightChangeRecordSchema = SchemaFactory.createForClass(FlightChangeRecord);
+
 @Schema({ timestamps: true })
 export class FlightBooking {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true }) userId: Types.ObjectId;
@@ -49,7 +74,10 @@ export class FlightBooking {
   @Prop({ type: Date }) cancelledAt?: Date;
   @Prop({ type: Number, min: 0, default: 0 }) refundAmount: number;
   @Prop({ type: Object }) cancellationPolicySnapshot?: Record<string, unknown>;
+  @Prop({ type: PendingFlightChangeSchema, default: null }) pendingChange?: PendingFlightChange | null;
+  @Prop({ type: [FlightChangeRecordSchema], default: [] }) changeHistory: FlightChangeRecord[];
 }
 export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);
 FlightBookingSchema.index({ userId: 1, createdAt: -1 });
 FlightBookingSchema.index({ status: 1, holdExpiresAt: 1 });
+FlightBookingSchema.index({ 'pendingChange.expiresAt': 1 }, { sparse: true }); // FLT-27 expiry job

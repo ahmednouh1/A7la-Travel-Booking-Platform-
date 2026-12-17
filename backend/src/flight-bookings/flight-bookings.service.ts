@@ -144,7 +144,7 @@ export class FlightBookingsService {
    * by any account, for a flight whose time overlaps this one or is less than MIN_CONNECTION_MINUTES
    * away from it. This also covers the same person on the same flight twice.
    */
-  private async assertPassengersFree(
+  async assertPassengersFree(
     passports: string[],
     target: { _id: unknown; departureAt: Date; arrivalAt: Date },
     holdId: Types.ObjectId,
@@ -449,6 +449,15 @@ export class FlightBookingsService {
           throw new BadRequestException('This booking cannot be cancelled');
         }
 
+        // FLT-27: seats reserved for an unpaid flight change go back too
+        if (booking.pendingChange) {
+          await this.flights.updateOne(
+            { _id: booking.pendingChange.flightId, 'cabins.cabinId': booking.pendingChange.cabinId },
+            { $inc: { 'cabins.$.availableSeats': booking.passengerCount } },
+            { session },
+          );
+          booking.pendingChange = null;
+        }
         const flightUpdate = await this.flights.updateOne(
           { _id: booking.flightId, 'cabins.cabinId': booking.cabinId },
           { $inc: { 'cabins.$.availableSeats': booking.passengerCount } },

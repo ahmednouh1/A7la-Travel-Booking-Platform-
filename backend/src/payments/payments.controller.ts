@@ -13,7 +13,7 @@ import type { RawBodyRequest } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { PaymentsService } from './payments.service';
-import { CreatePaymentDto, RetryPaymentDto } from './dto/create-payment.dto';
+import { CreatePaymentDto, PayFlightChangeDto, RetryPaymentDto } from './dto/create-payment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AUTH_COOKIE } from '../auth/auth.constants';
 import { CurrentUser } from '../common/current-user.decorator';
@@ -32,6 +32,16 @@ export class PaymentsController {
   })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreatePaymentDto) {
     return this.payments.create(dto, user.userId);
+  }
+
+  @Post('flight-change')
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth(AUTH_COOKIE)
+  @ApiOperation({
+    summary: 'Pay the price difference of a flight change waiting for payment (FLT-27, optional)',
+  })
+  payFlightChange(@CurrentUser() user: AuthUser, @Body() dto: PayFlightChangeDto) {
+    return this.payments.payFlightChange(dto.bookingId, user.userId, dto.testCard);
   }
 
   @Post('webhook')

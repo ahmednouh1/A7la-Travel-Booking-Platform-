@@ -8,6 +8,7 @@ import { FlightBookingsController } from './flight-bookings.controller';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightSeat, FlightSeatSchema } from './seats/flight-seat.schema';
 import { FlightSeatsService } from './seats/flight-seats.service';
+import { FlightChangeService } from './change/flight-change.service';
 
 @Module({
   imports: [
@@ -20,7 +21,7 @@ import { FlightSeatsService } from './seats/flight-seats.service';
     ]),
   ],
   controllers: [FlightBookingsController],
-  providers: [FlightBookingsService, FlightSeatsService],
-  exports: [FlightBookingsService, MongooseModule],
+  providers: [FlightBookingsService, FlightSeatsService, FlightChangeService],
+  exports: [FlightBookingsService, FlightChangeService, MongooseModule],
 })
 export class FlightBookingsModule {}
