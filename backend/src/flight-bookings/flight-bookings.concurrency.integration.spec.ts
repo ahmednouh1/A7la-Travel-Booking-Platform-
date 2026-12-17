@@ -168,4 +168,43 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
     expect(await bookings.countDocuments({ flightId, status: FlightBookingStatus.HELD })).toBe(1);
   });
 
+
+  it('releases an expired hold immediately when another traveler requests those seats', async () => {
+    const airlineId = new Types.ObjectId();
+    const flightId = new Types.ObjectId();
+    const departureAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await flights.create({
+      _id: flightId,
+      airlineId,
+      flightNumber: 'A7104',
+      departureAirportCode: 'CAI',
+      arrivalAirportCode: 'AMM',
+      departureAt,
+      arrivalAt: new Date(departureAt.getTime() + 2 * 60 * 60 * 1000),
+      status: 'SCHEDULED',
+      cabins: [{ cabinId: 'EXPIRING-SEAT', cabin: 'ECONOMY', price: 700, totalSeats: 1, availableSeats: 1 }],
+    });
+
+    const first = await service.createHold(
+      { flightId: String(flightId), cabinId: 'EXPIRING-SEAT', passengerCount: 1 },
+      { userId: String(new Types.ObjectId()) } as any,
+    );
+    await bookings.updateOne(
+      { _id: first.hold._id },
+      { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
+    );
+
+    const second = await service.createHold(
+      { flightId: String(flightId), cabinId: 'EXPIRING-SEAT', passengerCount: 1 },
+      { userId: String(new Types.ObjectId()) } as any,
+    );
+
+    const expired = await bookings.findById(first.hold._id).lean();
+    const savedFlight = await flights.findById(flightId).lean();
+    expect(expired.status).toBe(FlightBookingStatus.EXPIRED);
+    expect(second.hold._id).toBeDefined();
+    expect(savedFlight.cabins[0].availableSeats).toBe(0);
+    expect(await bookings.countDocuments({ flightId, status: FlightBookingStatus.HELD })).toBe(1);
+  });
+
 });
