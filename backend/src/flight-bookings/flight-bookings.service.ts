@@ -116,13 +116,16 @@ export class FlightBookingsService {
             { $set: { status: FlightBookingStatus.EXPIRED } },
             { new: true, session },
           );
-          if (claimed) {
-            await this.flights.updateOne(
-              { _id: dto.flightId, 'cabins.cabinId': dto.cabinId },
-              { $inc: { 'cabins.$.availableSeats': claimed.passengerCount } },
-              { session },
+          if (!claimed) {
+            throw new ConflictException(
+              `Expired hold ${String(expiredHold._id)} could not be claimed for release (status=${expiredHold.status}, expiresAt=${String(expiredHold.holdExpiresAt)}, now=${now.toISOString()})`,
             );
           }
+          await this.flights.updateOne(
+            { _id: dto.flightId, 'cabins.cabinId': dto.cabinId },
+            { $inc: { 'cabins.$.availableSeats': claimed.passengerCount } },
+            { session },
+          );
         }
 
         const flight = await this.flights.findOneAndUpdate(
