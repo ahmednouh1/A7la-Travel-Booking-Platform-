@@ -6,6 +6,8 @@ import {
   FlightBookingSchema,
   FlightBookingStatus,
 } from './schemas/flight-booking.schema';
+import { FlightSeat, FlightSeatSchema } from './seats/flight-seat.schema';
+import { FlightSeatsService } from './seats/flight-seats.service';
 
 const runIntegration = process.env.RUN_FLIGHT_CONCURRENCY_INTEGRATION === 'true';
 const integrationDescribe = runIntegration ? describe : describe.skip;
@@ -16,6 +18,7 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
   let service: FlightBookingsService;
   let flights: any;
   let bookings: any;
+  let seatRecords: any;
 
   beforeAll(async () => {
     const uri =
@@ -24,6 +27,8 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
     connection = await createConnection(uri).asPromise();
     flights = connection.model(Flight.name, FlightSchema);
     bookings = connection.model(FlightBooking.name, FlightBookingSchema);
+    seatRecords = connection.model(FlightSeat.name, FlightSeatSchema);
+    await seatRecords.init();
     const airlines = {
       findById: jest.fn(() => ({
         select: () => ({
@@ -205,6 +210,64 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
     expect(second.hold._id).toBeDefined();
     expect(savedFlight.cabins[0].availableSeats).toBe(0);
     expect(await bookings.countDocuments({ flightId, status: FlightBookingStatus.HELD })).toBe(1);
+  });
+
+
+  it('allows only one traveler to claim the same seat at the same time', async () => {
+    const airlineId = new Types.ObjectId();
+    const flightId = new Types.ObjectId();
+    const departureAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await flights.create({
+      _id: flightId,
+      airlineId,
+      flightNumber: 'A7105',
+      departureAirportCode: 'CAI',
+      arrivalAirportCode: 'DXB',
+      departureAt,
+      arrivalAt: new Date(departureAt.getTime() + 3 * 60 * 60 * 1000),
+      status: 'SCHEDULED',
+      cabins: [{ cabinId: 'ECO', cabin: 'ECONOMY', price: 1000, totalSeats: 1, availableSeats: 1 }],
+    });
+    const userA = new Types.ObjectId();
+    const userB = new Types.ObjectId();
+    const [bookingA, bookingB] = await bookings.create([
+      {
+        userId: userA,
+        flightId,
+        cabinId: 'ECO',
+        cabin: 'ECONOMY',
+        passengerCount: 1,
+        unitPrice: 1000,
+        agreedPrice: 1000,
+        bookingReference: 'A7F-SEAT001',
+        status: FlightBookingStatus.CONFIRMED,
+        passengers: [{ firstName: 'Alex', lastName: 'One', passengerType: 'ADULT', dateOfBirth: new Date('1990-01-01'), passportNumber: 'A1234567' }],
+      },
+      {
+        userId: userB,
+        flightId,
+        cabinId: 'ECO',
+        cabin: 'ECONOMY',
+        passengerCount: 1,
+        unitPrice: 1000,
+        agreedPrice: 1000,
+        bookingReference: 'A7F-SEAT002',
+        status: FlightBookingStatus.CONFIRMED,
+        passengers: [{ firstName: 'Alex', lastName: 'Two', passengerType: 'ADULT', dateOfBirth: new Date('1990-01-01'), passportNumber: 'B1234567' }],
+      },
+    ]);
+    const service = new FlightSeatsService(seatRecords, bookings, flights, connection);
+
+    const results = await Promise.allSettled([
+      service.chooseSeat(String(bookingA._id), String(userA), { passengerIndex: 0, seat: '1A' }),
+      service.chooseSeat(String(bookingB._id), String(userB), { passengerIndex: 0, seat: '1A' }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    expect(await seatRecords.countDocuments({ flightId, seat: '1A' })).toBe(1);
+    const saved = await bookings.find({ _id: { $in: [bookingA._id, bookingB._id] } }).lean();
+    expect(saved.filter((booking: any) => booking.passengers[0].seat === '1A')).toHaveLength(1);
   });
 
 });
