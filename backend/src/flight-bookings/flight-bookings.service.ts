@@ -65,6 +65,7 @@ export class FlightBookingsService {
       throw new BadRequestException(`A flight hold must contain between 1 and ${MAX_FLIGHT_PASSENGERS} passengers`);
     }
     const now = new Date();
+    const flightObjectId = new Types.ObjectId(dto.flightId);
     const expiresAt = new Date(now.getTime() + this.holdDurationMinutes * 60_000);
     const session = await this.connection.startSession();
     let result: FlightBookingDocument | null = null;
@@ -97,7 +98,7 @@ export class FlightBookingsService {
         // scheduled worker and concurrent hold requests cannot release its seats twice.
         const expiredHolds = await this.bookings
           .find({
-            flightId: dto.flightId,
+            flightId: flightObjectId,
             cabinId: dto.cabinId,
             status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
             holdExpiresAt: { $lte: now },
@@ -108,7 +109,7 @@ export class FlightBookingsService {
           const claimed = await this.bookings.findOneAndUpdate(
             {
               _id: expiredHold._id,
-              flightId: dto.flightId,
+              flightId: flightObjectId,
               cabinId: dto.cabinId,
               status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
               holdExpiresAt: { $lte: now },
@@ -116,21 +117,18 @@ export class FlightBookingsService {
             { $set: { status: FlightBookingStatus.EXPIRED } },
             { new: true, session },
           );
-          if (!claimed) {
-            throw new ConflictException(
-              `Expired hold ${String(expiredHold._id)} could not be claimed for release (status=${expiredHold.status}, expiresAt=${String(expiredHold.holdExpiresAt)}, now=${now.toISOString()})`,
+          if (claimed) {
+            await this.flights.updateOne(
+              { _id: flightObjectId, 'cabins.cabinId': dto.cabinId },
+              { $inc: { 'cabins.$.availableSeats': claimed.passengerCount } },
+              { session },
             );
           }
-          await this.flights.updateOne(
-            { _id: dto.flightId, 'cabins.cabinId': dto.cabinId },
-            { $inc: { 'cabins.$.availableSeats': claimed.passengerCount } },
-            { session },
-          );
         }
 
         const flight = await this.flights.findOneAndUpdate(
           {
-            _id: dto.flightId,
+            _id: flightObjectId,
             departureAt: { $gt: now },
             status: { $ne: 'CANCELLED' },
             cabins: {
