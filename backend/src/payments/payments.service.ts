@@ -2,7 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
   HttpException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -18,7 +20,8 @@ import { CreatePaymentDto, TestCard } from './dto/create-payment.dto';
 import { PoliciesService } from './policies.service';
 import { RefundsService } from './refunds.service';
 import { sameId } from './same-id';
-import { Payment, PaymentDocument, PaymentStatus } from './schemas/payment.schema';
+import { Payment, PaymentDocument, PaymentPurpose, PaymentStatus } from './schemas/payment.schema';
+import { FlightChangeService } from '../flight-bookings/change/flight-change.service';
 import { PLATFORM_CURRENCY, StripeService } from './stripe.service';
 
 @Injectable()
@@ -32,6 +35,8 @@ export class PaymentsService {
     private policies: PoliciesService,
     private refunds: RefundsService,
     private notifications: NotificationsService,
+    @Inject(forwardRef(() => FlightChangeService))
+    private flightChanges: FlightChangeService,
   ) {}
 
   private toResponse(
@@ -46,6 +51,7 @@ export class PaymentsService {
       amount: payment.amount,
       currency: payment.currency,
       status: payment.status,
+      purpose: payment.purpose ?? PaymentPurpose.BOOKING,
       clientSecret: clientSecret ?? undefined,
       message,
     };
@@ -106,6 +112,7 @@ export class PaymentsService {
         bookingId: sameId(dto.bookingId),
         userId: sameId(userId),
         status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
+        purpose: { $ne: PaymentPurpose.FLIGHT_CHANGE },
       })
       .exec();
     if (existing) {
@@ -136,6 +143,9 @@ export class PaymentsService {
     if (payment.status === PaymentStatus.SUCCEEDED) {
       throw new ConflictException('This payment already succeeded');
     }
+    if (payment.purpose === PaymentPurpose.FLIGHT_CHANGE) {
+      return this.payFlightChange(payment.bookingId.toString(), userId, testCard);
+    }
     const booking = await this.bookings.getPayableBooking(
       payment.bookingType as BookingType,
       payment.bookingId.toString(),
@@ -159,6 +169,57 @@ export class PaymentsService {
     }
     payment.status = PaymentStatus.PENDING;
     await payment.save();
+    const message = await this.applyTestCard(payment, intent.id, testCard);
+    return this.toResponse(payment, intent.client_secret, message);
+  }
+
+  /**
+   * FLT-27 (optional): pay the price difference of a flight change that is waiting for payment.
+   * The Stripe webhook completes the change; if it can no longer be applied the payment is refunded.
+   */
+  async payFlightChange(bookingId: string, userId: string, testCard?: TestCard) {
+    const change = await this.flightChanges.getPayableChange(bookingId, userId);
+    const paid = await this.paymentModel
+      .findOne({ purpose: PaymentPurpose.FLIGHT_CHANGE, changeId: change.changeId, status: PaymentStatus.SUCCEEDED })
+      .exec();
+    if (paid) {
+      throw new ConflictException('Payment received, the flight change is being completed');
+    }
+
+    let payment = await this.paymentModel
+      .findOne({
+        purpose: PaymentPurpose.FLIGHT_CHANGE,
+        changeId: change.changeId,
+        userId: sameId(userId),
+        status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED, PaymentStatus.CANCELLED] },
+      })
+      .exec();
+    let intent: Stripe.PaymentIntent;
+    if (payment) {
+      intent = await this.stripe.retrievePaymentIntent(payment.stripePaymentIntentId);
+      if (intent.status === 'succeeded') {
+        throw new ConflictException('Payment received, the flight change is being completed');
+      }
+      if (intent.status === 'canceled') {
+        intent = await this.stripe.createPaymentIntent(change.amount, BookingType.FLIGHT, bookingId, userId);
+        payment.stripePaymentIntentId = intent.id;
+      }
+      payment.status = PaymentStatus.PENDING;
+      await payment.save();
+    } else {
+      intent = await this.stripe.createPaymentIntent(change.amount, BookingType.FLIGHT, bookingId, userId);
+      payment = await this.paymentModel.create({
+        userId: new Types.ObjectId(userId),
+        bookingType: BookingType.FLIGHT,
+        bookingId: new Types.ObjectId(bookingId),
+        stripePaymentIntentId: intent.id,
+        amount: change.amount,
+        currency: PLATFORM_CURRENCY,
+        status: PaymentStatus.PENDING,
+        purpose: PaymentPurpose.FLIGHT_CHANGE,
+        changeId: change.changeId,
+      });
+    }
     const message = await this.applyTestCard(payment, intent.id, testCard);
     return this.toResponse(payment, intent.client_secret, message);
   }
@@ -217,6 +278,30 @@ export class PaymentsService {
     const type = payment.bookingType as BookingType;
     const bookingId = payment.bookingId.toString();
     const userId = payment.userId.toString();
+
+    if (payment.purpose === PaymentPurpose.FLIGHT_CHANGE) {
+      // FLT-27: the price difference is paid, move the booking to the new flight
+      try {
+        await this.flightChanges.applyPaidChange(bookingId, payment.changeId ?? '');
+      } catch (error) {
+        this.logger.error(`Could not apply flight change for ${bookingId}: ${String(error)}`);
+        try {
+          await this.refunds.issueForBooking(type, bookingId, payment.amount, {
+            reason: `CHANGE_FAILED:${payment.changeId}`,
+            paymentId: payment._id.toString(),
+          });
+          await this.notifications.create(
+            userId,
+            'PAYMENT_REFUNDED',
+            'Your flight change could not be completed (the reservation expired), so the payment is refunded. Your booking stays on the original flight.',
+          );
+        } catch (refundError) {
+          this.logger.error(`Refund failed for change of ${bookingId}: ${String(refundError)}`);
+        }
+      }
+      return;
+    }
+
     try {
       await this.bookings.confirm(type, bookingId);
       await this.notifications.create(

@@ -34,3 +34,17 @@ export class RetryPaymentDto {
   @IsEnum(TestCard)
   testCard?: TestCard;
 }
+/** FLT-27 (optional): pay the price difference of a flight change */
+export class PayFlightChangeDto {
+  @ApiProperty({ description: 'Id of the confirmed flight booking with a change waiting for payment' })
+  @IsMongoId()
+  bookingId: string;
+
+  @ApiPropertyOptional({
+    enum: TestCard,
+    description: 'Stripe test mode only: pay with a Stripe test card',
+  })
+  @IsOptional()
+  @IsEnum(TestCard)
+  testCard?: TestCard;
+}
