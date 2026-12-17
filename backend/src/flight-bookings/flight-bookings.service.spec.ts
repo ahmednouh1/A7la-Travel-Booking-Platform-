@@ -9,11 +9,11 @@ describe('FlightBookingsService', () => {
   const expectedUserId = { $in: [userId, expect.any(Types.ObjectId)] };
 
   let service: FlightBookingsService;
-  let bookings: { findOneAndUpdate: jest.Mock; findOne: jest.Mock };
+  let bookings: { findOneAndUpdate: jest.Mock; findOne: jest.Mock; findById: jest.Mock };
   let refunds: { issueForBooking: jest.Mock };
 
   beforeEach(() => {
-    bookings = { findOneAndUpdate: jest.fn(), findOne: jest.fn() };
+    bookings = { findOneAndUpdate: jest.fn(), findOne: jest.fn(), findById: jest.fn() };
     refunds = { issueForBooking: jest.fn() };
     service = new FlightBookingsService(bookings as any, {} as any, {} as any, {} as any, refunds as any);
   });
@@ -25,14 +25,22 @@ describe('FlightBookingsService', () => {
     expect(bookings.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: bookingId, status: FlightBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $gt: expect.any(Date) } },
       { $set: { status: FlightBookingStatus.CONFIRMED, confirmedAt: expect.any(Date) }, $unset: { holdExpiresAt: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     expect(result).toBe(confirmedBooking);
   });
 
   it('rejects confirmation when the booking is not awaiting payment or its hold expired', async () => {
     bookings.findOneAndUpdate.mockResolvedValue(null);
+    bookings.findById.mockResolvedValue({ _id: bookingId, status: FlightBookingStatus.EXPIRED });
     await expect(service.confirm(bookingId)).rejects.toThrow('Booking is not awaiting payment or its hold has expired');
+  });
+
+  it('treats a repeated payment webhook as success: an already confirmed booking is returned unchanged', async () => {
+    const already = { _id: bookingId, status: FlightBookingStatus.CONFIRMED };
+    bookings.findOneAndUpdate.mockResolvedValue(null);
+    bookings.findById.mockResolvedValue(already);
+    await expect(service.confirm(bookingId)).resolves.toBe(already);
   });
 
   it('returns a booking only when it belongs to the requesting user', async () => {
@@ -56,7 +64,13 @@ describe('FlightBookingsService', () => {
     const query = { populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue(null) };
     bookings.findOne.mockReturnValue(query);
     await expect(service.getETicket(bookingId, userId)).rejects.toBeInstanceOf(NotFoundException);
-    expect(bookings.findOne).toHaveBeenCalledWith({ _id: bookingId, userId: expectedUserId, status: FlightBookingStatus.CONFIRMED });
+    expect(bookings.findOne).toHaveBeenCalledWith({ _id: bookingId, userId: expectedUserId });
+  });
+
+  it('refuses the e-ticket of an owned booking that is not CONFIRMED yet', async () => {
+    const query = { populate: jest.fn().mockReturnThis(), lean: jest.fn().mockResolvedValue({ _id: bookingId, status: FlightBookingStatus.PENDING_PAYMENT }) };
+    bookings.findOne.mockReturnValue(query);
+    await expect(service.getETicket(bookingId, userId)).rejects.toMatchObject({ status: 409 });
   });
 
   it('issues the calculated refund after a confirmed booking is cancelled', async () => {

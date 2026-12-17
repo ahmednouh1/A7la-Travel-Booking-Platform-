@@ -66,6 +66,8 @@ export class FlightBooking {
   @Prop({ type: [FlightPassengerSchema], default: [] }) passengers: FlightPassenger[];
   @Prop({ required: true, min: 1 }) passengerCount: number;
   @Prop({ required: true, min: 0 }) unitPrice: number;
+  /** Extra checked-bag fees chosen with the passenger details (FLT-21 summary). agreedPrice = unitPrice x passengerCount + baggageFee. */
+  @Prop({ type: Number, min: 0, default: 0 }) baggageFee: number;
   @Prop({ required: true, min: 0 }) agreedPrice: number;
   @Prop({ required: true, unique: true, index: true, trim: true }) bookingReference: string;
   @Prop({ required: true, enum: FlightBookingStatus, default: FlightBookingStatus.HELD, index: true }) status: FlightBookingStatus;
@@ -80,4 +82,13 @@ export class FlightBooking {
 export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);
 FlightBookingSchema.index({ userId: 1, createdAt: -1 });
 FlightBookingSchema.index({ status: 1, holdExpiresAt: 1 });
+// One live (unpaid) hold per traveler per flight: stops the same account grabbing seats twice, even in parallel requests.
+FlightBookingSchema.index(
+  { userId: 1, flightId: 1 },
+  {
+    unique: true,
+    name: 'one_live_hold_per_user_flight',
+    partialFilterExpression: { status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] } },
+  },
+);
 FlightBookingSchema.index({ 'pendingChange.expiresAt': 1 }, { sparse: true }); // FLT-27 expiry job

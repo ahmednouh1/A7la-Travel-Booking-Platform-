@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Connection, Model, Types } from 'mongoose';
+import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { randomUUID } from 'crypto';
 import { AuthUser } from '../common/auth-user.interface';
 import { Airline, AirlineDocument } from '../flights/schemas/airline.schema';
@@ -22,10 +22,12 @@ import { NotificationsService } from '../notifications/notifications.service';
 
 // userId may be stored as an ObjectId or as a string (schema type resolves to Mixed), so match both forms
 const sameUser = (userId: string) => ({ $in: [userId, new Types.ObjectId(userId)] as any[] });
+const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 // A traveler needs at least this long between landing and the next take-off (FLT overlap rule)
 export const MIN_CONNECTION_MINUTES = 60;
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
 import { checkPassengers } from './passenger-rules';
+import { priceBaggage } from './baggage-rules';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import {
   FlightBooking,
@@ -61,81 +63,86 @@ export class FlightBookingsService {
     if (!Types.ObjectId.isValid(dto.flightId)) {
       throw new BadRequestException('Invalid flight id');
     }
+    const target = await this.flights.findById(dto.flightId).select('airlineId').lean();
+    if (!target) throw new NotFoundException('Flight not found');
+    const airline = await this.airlines.findById(target.airlineId).select('isActive').lean();
+    if (!airline || !airline.isActive) throw new NotFoundException('Active airline not found');
+
+    // Holds that already timed out must never block a traveler: free them right now instead of waiting for the cron.
+    await this.expireHolds(dto.flightId);
+
     const now = new Date();
     const expiresAt = new Date(now.getTime() + this.holdDurationMinutes * 60_000);
-    const session = await this.connection.startSession();
-    let result: FlightBookingDocument | null = null;
-
+    let booking: FlightBookingDocument | null;
     try {
-      await session.withTransaction(async () => {
-          const target = await this.flights 
-          .findById(dto.flightId)
-          .select('airlineId')
-          .session(session)
-          .lean();
-
-      if (!target) {
-        throw new ConflictException(
-          'Flight or cabin unavailable, or not enough seats',
-        );
-      }
-      const airline = await this.airlines
-        .findById(target.airlineId)
-        .select('isActive')
-        .session(session)
-        .lean();
-
-      if (!airline || !airline.isActive) {
-        throw new NotFoundException('Active airline not found');
-      }
+      // seats decrease and the hold is created in ONE transaction: both happen or neither does
+      booking = await this.connection.transaction(async (session) => {
+        // atomic "check and decrease": two travelers can never take the same last seat
         const flight = await this.flights.findOneAndUpdate(
           {
             _id: dto.flightId,
             departureAt: { $gt: now },
             status: { $ne: 'CANCELLED' },
-            cabins: {
-              $elemMatch: {
-                cabinId: dto.cabinId,
-                availableSeats: { $gte: dto.passengerCount },
-              },
-            },
+            cabins: { $elemMatch: { cabinId: dto.cabinId, availableSeats: { $gte: dto.passengerCount } } },
           },
           { $inc: { 'cabins.$.availableSeats': -dto.passengerCount } },
-          { new: true, session },
+          { returnDocument: 'after', session },
         );
-        if (!flight) {
-          throw new ConflictException('Flight or cabin unavailable, or not enough seats');
-        }
+        if (!flight) return null;
         const cabin = flight.cabins.find((item) => item.cabinId === dto.cabinId);
-        if (!cabin) throw new NotFoundException('Cabin not found');
-
-        const [booking] = await this.bookings.create(
-          [{
-            userId: new Types.ObjectId(user.userId),
-            flightId: flight._id,
-            cabinId: cabin.cabinId,
-            cabin: cabin.cabin,
-            passengerCount: dto.passengerCount,
-            unitPrice: cabin.price,
-            agreedPrice: cabin.price * dto.passengerCount,
-            bookingReference: `A7F-${randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`,
-            status: FlightBookingStatus.HELD,
-            holdExpiresAt: expiresAt,
-            passengers: [],
-          }],
+        if (!cabin) return null;
+        const [created] = await this.bookings.create(
+          [
+            {
+              userId: new Types.ObjectId(user.userId),
+              flightId: flight._id,
+              cabinId: cabin.cabinId,
+              cabin: cabin.cabin,
+              passengerCount: dto.passengerCount,
+              unitPrice: cabin.price,
+              baggageFee: 0,
+              agreedPrice: cabin.price * dto.passengerCount,
+              bookingReference: `A7F-${randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`,
+              status: FlightBookingStatus.HELD,
+              holdExpiresAt: expiresAt,
+              passengers: [],
+            },
+          ],
           { session },
         );
-        result = booking;
+        return created;
       });
-    } finally {
-      await session.endSession();
+    } catch (error) {
+      if (isDuplicateKey(error)) {
+        // the unique index "one live hold per traveler per flight" fired; the transaction rolled the seats back
+        throw new ConflictException(
+          'You already have an active hold or an unpaid booking on this flight. Complete payment or cancel it first.',
+        );
+      }
+      throw error;
     }
+    if (!booking) await this.explainHoldFailure(dto, now);
     return {
       message: 'Seats held successfully',
-      hold: result,
+      hold: booking,
       expiresAt,
       holdDurationMinutes: this.holdDurationMinutes,
     };
+  }
+
+  /** The seat update matched nothing: tell the traveler exactly why (404 vs 409). */
+  private async explainHoldFailure(dto: CreateFlightHoldDto, now: Date): Promise<never> {
+    const flight = await this.flights.findById(dto.flightId).lean();
+    if (!flight) throw new NotFoundException('Flight not found');
+    if (flight.status === 'CANCELLED') throw new ConflictException('This flight was cancelled');
+    if (flight.departureAt.getTime() <= now.getTime()) throw new ConflictException('This flight has already departed');
+    const cabin = flight.cabins.find((item) => item.cabinId === dto.cabinId);
+    if (!cabin) throw new NotFoundException('Cabin not found on this flight');
+    throw new ConflictException(
+      cabin.availableSeats > 0
+        ? `Only ${cabin.availableSeats} seat(s) left in this cabin`
+        : 'This cabin is sold out',
+    );
   }
 
   /**
@@ -149,6 +156,7 @@ export class FlightBookingsService {
     target: { _id: unknown; departureAt: Date; arrivalAt: Date },
     holdId: Types.ObjectId,
     now: Date,
+    session?: ClientSession,
   ) {
     const gapMs = MIN_CONNECTION_MINUTES * 60_000;
     const nearby = await this.flights
@@ -158,6 +166,7 @@ export class FlightBookingsService {
         arrivalAt: { $gt: new Date(target.departureAt.getTime() - gapMs) },
       })
       .select('flightNumber departureAirportCode arrivalAirportCode departureAt arrivalAt')
+      .session(session ?? null)
       .lean();
     if (!nearby.length) return;
 
@@ -172,6 +181,7 @@ export class FlightBookingsService {
         ],
       })
       .select('flightId passengers')
+      .session(session ?? null)
       .lean<{ flightId: unknown; passengers: { firstName: string; lastName: string; passportNumber: string }[] }>();
     if (!clash) return;
 
@@ -205,43 +215,77 @@ export class FlightBookingsService {
     if (hold.status !== FlightBookingStatus.HELD || !hold.holdExpiresAt || hold.holdExpiresAt <= now) {
       throw new ConflictException('This hold is no longer active or has already been used');
     }
-    const target = await this.flights.findById(hold.flightId).select('departureAt arrivalAt').lean();
+    const target = await this.flights.findById(hold.flightId).select('departureAt arrivalAt airlineId').lean();
     if (!target) throw new NotFoundException('Flight not found');
-    const passengers = checkPassengers(dto.passengers, target.departureAt, now);
-    await this.assertPassengersFree(passengers.map((p) => p.passportNumber), target, hold._id, now);
-
-    const booking = await this.bookings.findOneAndUpdate(
-      {
-        _id: dto.holdId,
-        userId: sameUser(user.userId),
-        status: FlightBookingStatus.HELD,
-        holdExpiresAt: { $gt: new Date() },
-        passengerCount: dto.passengers.length,
-      },
-      {
-        $set: {
-          passengers: passengers.map((passenger) => ({
-            ...passenger,
-            dateOfBirth: new Date(passenger.dateOfBirth),
-            baggage: {
-              checkedBags: passenger.baggage?.checkedBags ?? 0,
-              cabinBags: passenger.baggage?.cabinBags ?? 1,
-              extraBaggageKg: passenger.baggage?.extraBaggageKg ?? 0,
-            },
-          })),
-          status: FlightBookingStatus.PENDING_PAYMENT,
-        },
-      },
-      { new: true, runValidators: true },
-    );
-    if (!booking) {
-      // the hold expired or was used between the checks above and this update
-      throw new ConflictException('This hold is no longer active or has already been used');
+    if (target.departureAt.getTime() <= now.getTime()) {
+      throw new ConflictException('This flight has already departed');
     }
+    const passengers = checkPassengers(dto.passengers, target.departureAt, now);
+    const passports = passengers.map((p) => p.passportNumber);
+
+    // FLT-08 / FLT-21: bags are priced with the airline policy and added to the fare
+    const airline = await this.airlines.findById(target.airlineId).select('baggagePolicy').lean();
+    const baggageFee = priceBaggage(passengers, airline?.baggagePolicy);
+
+    // Serialize everybody who uses one of these passports: without it two requests could both see
+    // "passport is free" and both book it. Touching the same lock document makes MongoDB abort one
+    // transaction and retry it, so the retry already sees the other booking.
+    await this.ensurePassportLocks(passports);
+    const booking = await this.connection.transaction(async (session) => {
+      for (const passport of [...passports].sort()) {
+        await this.passportLocks().updateOne({ _id: passport as any }, { $inc: { n: 1 } }, { session });
+      }
+      await this.assertPassengersFree(passports, target, hold._id, now, session);
+      const updated = await this.bookings.findOneAndUpdate(
+        {
+          _id: dto.holdId,
+          userId: sameUser(user.userId),
+          status: FlightBookingStatus.HELD,
+          holdExpiresAt: { $gt: new Date() },
+          passengerCount: dto.passengers.length,
+        },
+        {
+          $set: {
+            passengers: passengers.map((passenger) => ({
+              ...passenger,
+              dateOfBirth: new Date(passenger.dateOfBirth),
+              baggage: {
+                checkedBags: passenger.baggage?.checkedBags ?? 0,
+                cabinBags: passenger.baggage?.cabinBags ?? 1,
+                extraBaggageKg: passenger.baggage?.extraBaggageKg ?? 0,
+              },
+            })),
+            baggageFee,
+            agreedPrice: hold.unitPrice * hold.passengerCount + baggageFee,
+            status: FlightBookingStatus.PENDING_PAYMENT,
+          },
+        },
+        { returnDocument: 'after', runValidators: true, session },
+      );
+      if (!updated) {
+        // the hold expired or was used between the checks above and this update
+        throw new ConflictException('This hold is no longer active or has already been used');
+      }
+      return updated;
+    });
     return {
       message: 'Passenger details saved. Booking is awaiting payment confirmation.',
       booking,
     };
+  }
+
+  private passportLocks() {
+    return this.connection.collection('flightpassportlocks');
+  }
+
+  private async ensurePassportLocks(passports: string[]) {
+    for (const passport of passports) {
+      try {
+        await this.passportLocks().updateOne({ _id: passport as any }, { $setOnInsert: { n: 0 } }, { upsert: true });
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error; // another request created it first: fine
+      }
+    }
   }
 
   async getMyBookings(userId: string) {
@@ -257,13 +301,10 @@ export class FlightBookingsService {
 
   async getETicket(id: string, userId: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
-    const booking = await this.bookings.findOne({
-      _id: id,
-      userId: sameUser(userId),
-      status: FlightBookingStatus.CONFIRMED,
-    }).populate('flightId').lean();
-    if (!booking) {
-      throw new NotFoundException('Confirmed flight booking not found');
+    const booking = await this.bookings.findOne({ _id: id, userId: sameUser(userId) }).populate('flightId').lean();
+    if (!booking) throw new NotFoundException('Flight booking not found');
+    if (booking.status !== FlightBookingStatus.CONFIRMED) {
+      throw new ConflictException(`The e-ticket is only available for CONFIRMED bookings (this booking is ${booking.status})`);
     }
     return {
       ticketType: 'E-TICKET',
@@ -302,10 +343,13 @@ export class FlightBookingsService {
         holdExpiresAt: { $gt: new Date() },
       },
       { $set: { status: FlightBookingStatus.CONFIRMED, confirmedAt: new Date() }, $unset: { holdExpiresAt: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     );
-    if (!booking) throw new ConflictException('Booking is not awaiting payment or its hold has expired');
-    return booking;
+    if (booking) return booking;
+    // Stripe may send the same webhook twice: confirming an already confirmed booking is not an error
+    const existing = await this.bookings.findById(bookingId);
+    if (existing?.status === FlightBookingStatus.CONFIRMED) return existing;
+    throw new ConflictException('Booking is not awaiting payment or its hold has expired');
   }
 
   async cancel(bookingId: string) {
@@ -316,11 +360,12 @@ export class FlightBookingsService {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid booking id');
     const booking = await this.bookings.findOne({ _id: id, userId: sameUser(userId) });
     if (!booking) throw new NotFoundException('Flight booking not found');
-    return this.cancelAndRefund(id);
+    // strict: the traveler asking to cancel something already cancelled/expired gets a clear 409
+    return this.cancelAndRefund(id, false, true);
   }
 
-  private async cancelAndRefund(id: string, byAirline = false) {
-    const cancelled = await this.cancelById(id, byAirline);
+  private async cancelAndRefund(id: string, byAirline = false, strict = false) {
+    const cancelled = await this.cancelById(id, byAirline, strict);
     if (cancelled.refundAmount > 0) {
       try {
         const refund = await this.refunds.issueForBooking(
@@ -396,7 +441,7 @@ export class FlightBookingsService {
     );
   }
 
-  private async cancelById(id: string, byAirline = false) {
+  private async cancelById(id: string, byAirline = false, strict = false) {
     const session = await this.connection.startSession();
     const cancellationResult: { booking: FlightBookingDocument | null } = { booking: null };
     try {
@@ -404,6 +449,9 @@ export class FlightBookingsService {
         const booking = await this.bookings.findById(id).session(session);
         if (!booking) throw new NotFoundException('Flight booking not found');
         if ([FlightBookingStatus.CANCELLED, FlightBookingStatus.EXPIRED].includes(booking.status)) {
+          if (strict) {
+            throw new ConflictException(`This booking is already ${booking.status.toLowerCase()}`);
+          }
           cancellationResult.booking = booking;
           return;
         }
@@ -481,21 +529,33 @@ export class FlightBookingsService {
   }
 
   @Cron(CronExpression.EVERY_MINUTE)
-  async expireHolds() {
+  async expireHoldsJob() {
+    await this.expireHolds();
+  }
+
+  /**
+   * Expires holds whose time is up and gives their seats back. Safe to run many times in parallel:
+   * each booking is claimed with a conditional update, so its seats are returned exactly once.
+   * Pass a flightId to sweep only that flight (used right before a new hold).
+   */
+  async expireHolds(flightId?: string) {
     const now = new Date();
-    const expired = await this.bookings.find({
-      status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
-      holdExpiresAt: { $lte: now },
-    }).limit(100).lean();
+    const expired = await this.bookings
+      .find({
+        status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
+        holdExpiresAt: { $lte: now },
+        ...(flightId ? { flightId: { $in: [flightId, new Types.ObjectId(flightId)] as any[] } } : {}),
+      })
+      .limit(200)
+      .lean();
 
     for (const item of expired) {
-      const session = await this.connection.startSession();
       try {
-        await session.withTransaction(async () => {
+        await this.connection.transaction(async (session) => {
           const claimed = await this.bookings.findOneAndUpdate(
             { _id: item._id, status: item.status, holdExpiresAt: { $lte: now } },
             { $set: { status: FlightBookingStatus.EXPIRED } },
-            { new: true, session },
+            { returnDocument: 'after', session },
           );
           if (!claimed) return;
           await this.flights.updateOne(
@@ -504,8 +564,8 @@ export class FlightBookingsService {
             { session },
           );
         });
-      } finally {
-        await session.endSession();
+      } catch (error) {
+        this.logger.error(`Could not expire hold ${String(item._id)}: ${String(error)}`);
       }
     }
   }

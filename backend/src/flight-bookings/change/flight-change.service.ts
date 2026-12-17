@@ -82,7 +82,8 @@ export class FlightChangeService {
       pendingChange: this.pendingSummary(booking.pendingChange),
       options: candidates.map((f) => {
         const cabin = f.cabins.find((c) => c.cabin === booking.cabin)!;
-        const newTotal = money(cabin.price * booking.passengerCount);
+        // extra-bag fees chosen at booking time stay on the ticket when the flight changes
+        const newTotal = money(cabin.price * booking.passengerCount + (booking.baggageFee ?? 0));
         return {
           ...this.flightSummary(f),
           cabinId: cabin.cabinId,
@@ -149,7 +150,7 @@ export class FlightChangeService {
         'There are no longer enough free seats on that flight',
       );
     const cabin = reserved.cabins.find((c) => c.cabin === booking.cabin)!;
-    const newAgreedPrice = money(cabin.price * booking.passengerCount);
+    const newAgreedPrice = money(cabin.price * booking.passengerCount + (booking.baggageFee ?? 0));
     const pending: PendingFlightChange = {
       changeId: randomUUID(),
       flightId: reserved._id,

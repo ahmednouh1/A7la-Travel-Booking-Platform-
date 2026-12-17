@@ -9,7 +9,11 @@ describe('FlightBookingsService passenger already flying', () => {
   const holdId = new Types.ObjectId();
   // Cairo -> Frankfurt 08:00-12:00 UTC
   const target = { _id: new Types.ObjectId(), departureAt: new Date('2026-12-24T08:00:00Z'), arrivalAt: new Date('2026-12-24T12:00:00Z') };
-  const lean = (value: unknown) => ({ select: () => ({ lean: jest.fn().mockResolvedValue(value) }) });
+  const lean = (value: unknown) => {
+    const chain: any = { lean: jest.fn().mockResolvedValue(value) };
+    chain.session = () => chain; // the check also runs inside a transaction
+    return { select: () => chain };
+  };
   const person = { firstName: 'Kero', lastName: 'Bassem', passportNumber: 'A1234567' };
 
   function setup(nearby: unknown[], clash: unknown) {

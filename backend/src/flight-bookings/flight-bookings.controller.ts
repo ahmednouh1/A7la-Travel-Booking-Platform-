@@ -2,6 +2,9 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@n
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../common/current-user.decorator';
+import { Role } from '../common/role.enum';
+import { Roles } from '../common/roles.decorator';
+import { RolesGuard } from '../common/roles.guard';
 import type { AuthUser } from '../common/auth-user.interface';
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
@@ -13,7 +16,8 @@ import { ChangeFlightDto } from './dto/change-flight.dto';
 
 @ApiTags('FlightBookings')
 @Controller('flight-bookings')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.USER) // only travelers book flights; moderators and admins manage, they do not buy
 export class FlightBookingsController {
   constructor(
     private readonly flightBookingsService: FlightBookingsService,
