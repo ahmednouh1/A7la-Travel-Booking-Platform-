@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { MongooseModule } from '@nestjs/mongoose';
+import { Session, SessionSchema } from './schemas/session.schema';
+import { SessionsService } from './sessions.service';
 import { UsersModule } from '../users/users.module';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
@@ -13,6 +16,7 @@ import { SESSION_SECONDS } from './auth.constants';
 @Module({
   imports: [
     UsersModule,
+    MongooseModule.forFeature([{ name: Session.name, schema: SessionSchema }]),
     PassportModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -23,7 +27,7 @@ import { SESSION_SECONDS } from './auth.constants';
     }),
   ],
   controllers: [AuthController, AdminUsersController],
-  providers: [AuthService, JwtStrategy, JwtAuthGuard],
+  providers: [AuthService, JwtStrategy, JwtAuthGuard, SessionsService],
   exports: [JwtAuthGuard],
 })
 export class AuthModule {}

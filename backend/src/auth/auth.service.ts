@@ -17,12 +17,14 @@ import { LoginDto } from './dto/login.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { LOCK_MINUTES, MAX_FAILED_LOGINS } from './auth.constants';
+import { SessionsService } from './sessions.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     private users: UsersService,
     private jwt: JwtService,
+    private sessions: SessionsService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -65,7 +67,8 @@ export class AuthService {
     user.lockedUntil = null;
     await user.save();
 
-    const token = await this.jwt.signAsync({ sub: user.id, role: user.role });
+    const sid = await this.sessions.start(user.id);
+    const token = await this.jwt.signAsync({ sub: user.id, role: user.role, sid });
     return { token, user: toPublicUser(user) };
   }
 
@@ -80,6 +83,7 @@ export class AuthService {
     }
 
     user.passwordHash = await bcrypt.hash(dto.newPassword, 10);
+    user.mustChangePassword = false;
     await user.save();
     return { message: 'Password changed' };
   }
@@ -93,7 +97,20 @@ export class AuthService {
     user.passwordHash = await bcrypt.hash(dto.newPassword, 10);
     user.failedLoginAttempts = 0;
     user.lockedUntil = null;
+    user.mustChangePassword = true; // ACC-07a: the user must pick a new password at next login
     await user.save();
-    return { message: `Password reset for ${user.email}` };
+    await this.sessions.revokeAllForUser(user.id); // log out everywhere
+    return { message: `Password reset for ${user.email}. They must change it at their next login.` };
+  }
+
+  /** ACC-06: end this session on the server, not only in the browser. */
+  async logout(token: string | undefined) {
+    if (!token) return;
+    try {
+      const payload = await this.jwt.verifyAsync<{ sid?: string }>(token, { ignoreExpiration: true });
+      if (payload.sid) await this.sessions.revoke(payload.sid);
+    } catch {
+      // invalid token: nothing to revoke, the cookie is cleared anyway
+    }
   }
 }

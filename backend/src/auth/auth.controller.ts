@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Patch, Post, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -37,8 +37,9 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Log out and clear the cookie (ACC-06)' })
-  logout(@Res({ passthrough: true }) res: Response) {
+  @ApiOperation({ summary: 'Log out: ends the session on the server and clears the cookie (ACC-06)' })
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.auth.logout(req.cookies?.[AUTH_COOKIE]);
     res.clearCookie(AUTH_COOKIE);
     return { message: 'Logged out' };
   }
@@ -48,7 +49,8 @@ export class AuthController {
   @ApiCookieAuth(AUTH_COOKIE)
   @ApiOperation({ summary: 'Current logged-in user (ACC-04, ACC-19)' })
   me(@CurrentUser() user: AuthUser) {
-    return user;
+    const { sid: _sid, ...rest } = user;
+    return rest;
   }
 
   @Patch('change-password')

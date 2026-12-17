@@ -11,6 +11,7 @@ import { homeFor, type Role } from './roles';
 export async function requireUser(roles?: Role[]): Promise<SessionUser> {
   const user = await getSession();
   if (!user) redirect('/login');
+  if (user.mustChangePassword) redirect('/profile/password'); // ACC-07a: temporary password first
   if (roles && !roles.includes(user.role as Role)) redirect(homeFor(user.role));
   return user;
 }
