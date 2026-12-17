@@ -47,6 +47,7 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
 
   beforeEach(async () => {
     await connection.dropDatabase();
+    await Promise.all([flights.syncIndexes(), bookings.syncIndexes(), seatRecords.syncIndexes()]);
   });
 
   afterAll(async () => {
