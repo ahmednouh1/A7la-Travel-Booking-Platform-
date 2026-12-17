@@ -83,8 +83,17 @@ export type HotelBooking = {
   holdExpiresAt?: string;
   cancelledAt?: string;
   cancellationReason?: string;
+  refundAmount?: number;
+  refundPercent?: number;
   createdAt?: string;
 };
+
+/** Same tiers as backend/src/hotels/hotel-refund.ts: 7+ days 100%, 3+ days 50%, 1+ day 20%, else 0%. */
+export function hotelRefundPreview(totalPrice: number, checkIn: string, now = Date.now()) {
+  const days = (new Date(checkIn).getTime() - now) / 86_400_000;
+  const percent = days >= 7 ? 100 : days >= 3 ? 50 : days >= 1 ? 20 : 0;
+  return { percent, amount: Math.round(totalPrice * percent) / 100, started: days <= 0 };
+}
 
 export type NightStatus = 'AVAILABLE' | 'HELD' | 'BOOKED' | 'BLOCKED';
 export type RoomNight = { _id: string; roomId: string; date: string; status: NightStatus; pricePerNight?: number };

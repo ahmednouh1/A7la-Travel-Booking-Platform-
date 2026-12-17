@@ -88,15 +88,20 @@ export default async function HotelBookingPage({ params }: { params: Promise<{ i
         <p className="rounded-xl border border-gray-300 bg-gray-100 p-5 text-base leading-7 text-gray-900">
           Cancelled{booking.cancelledAt && ` on ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(booking.cancelledAt))}`}.
           {booking.cancellationReason && ` Reason: ${booking.cancellationReason}`}
+          {!!booking.refundAmount && ` Refund: ${money(booking.refundAmount)} (${booking.refundPercent}%) to your card.`}
         </p>
       )}
 
-      {pending && (
+      {(pending || booking.bookingStatus === 'CONFIRMED') && (
         <div className="space-y-4">
-          <CancelHotelBooking bookingId={booking._id} />
+          <CancelHotelBooking
+            bookingId={booking._id}
+            confirmed={booking.bookingStatus === 'CONFIRMED'}
+            totalPrice={booking.totalPrice}
+            checkIn={booking.checkIn}
+          />
         </div>
       )}
-      {/* Hamza Hazem: show the refund (GET /refunds/:id) here once confirmed-booking cancellation is supported. */}
     </div>
   );
 }

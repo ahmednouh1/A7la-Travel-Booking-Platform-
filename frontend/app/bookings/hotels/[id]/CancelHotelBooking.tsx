@@ -4,11 +4,13 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiClient } from '@/lib/api.client';
 import { ApiError } from '@/lib/api-error';
-import { secondaryBtn } from '@/lib/hotels';
+import { hotelRefundPreview, money, secondaryBtn } from '@/lib/hotels';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ErrorState } from '@/components/ErrorState';
 
-export function CancelHotelBooking({ bookingId }: { bookingId: string }) {
+type Props = { bookingId: string; confirmed?: boolean; totalPrice?: number; checkIn?: string };
+
+export function CancelHotelBooking({ bookingId, confirmed = false, totalPrice = 0, checkIn }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -29,6 +31,15 @@ export function CancelHotelBooking({ bookingId }: { bookingId: string }) {
     }
   }
 
+  // CONFIRMED: refund by days before check-in; nothing to cancel once the stay has started
+  const refund = confirmed && checkIn ? hotelRefundPreview(totalPrice, checkIn) : null;
+  if (refund?.started) return null;
+  const message = refund
+    ? refund.percent > 0
+      ? `You will get a ${refund.percent}% refund (${money(refund.amount)}) to your card. This cannot be undone.`
+      : 'Check-in is less than 1 day away, so there is no refund. This cannot be undone.'
+    : 'Your held rooms will be released. This cannot be undone.';
+
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={`${secondaryBtn} text-red-700`}>Cancel booking</button>
@@ -40,7 +51,7 @@ export function CancelHotelBooking({ bookingId }: { bookingId: string }) {
         highContrastActions
         loading={loading}
         title="Cancel this booking?"
-        message="Your held rooms will be released. This cannot be undone."
+        message={message}
         confirmLabel="Yes, cancel booking"
         cancelLabel="Keep booking"
         onConfirm={cancel}
