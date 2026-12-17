@@ -12,5 +12,6 @@ export function toPublicUser(user: UserDocument) {
     role: user.role,
     status: user.status,
     mustChangePassword: Boolean(user.mustChangePassword),
+    emailVerified: user.emailVerified !== false, // ACC-02: older accounts count as verified
   };
 }

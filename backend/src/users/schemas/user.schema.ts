@@ -52,6 +52,30 @@ export class User {
   @Prop({ default: false })
   mustChangePassword: boolean;
 
+  // ACC-02 (bonus): false only for accounts registered after email verification was added
+  // and not verified yet. Older accounts have no value and count as verified.
+  @Prop({ type: Boolean })
+  emailVerified?: boolean;
+
+  @Prop({ type: Date, default: null })
+  emailVerifiedAt: Date | null;
+
+  // ACC-02 / ACC-07 (bonus): only the SHA-256 hash of a one-time link token is stored
+  @Prop({ type: String, default: null, select: false })
+  emailVerifyTokenHash: string | null;
+
+  @Prop({ type: Date, default: null })
+  emailVerifySentAt: Date | null;
+
+  @Prop({ type: String, default: null, select: false })
+  passwordResetTokenHash: string | null;
+
+  @Prop({ type: Date, default: null, select: false })
+  passwordResetExpires: Date | null;
+
+  @Prop({ type: Date, default: null })
+  passwordResetSentAt: Date | null;
+
   // only for AIRLINE_MOD / HOTEL_MOD: their airline or hotel id
   @Prop({ type: Types.ObjectId, default: null })
   assignedProviderId: Types.ObjectId | null;

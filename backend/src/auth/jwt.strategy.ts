@@ -43,6 +43,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return {
       sid: payload.sid,
       mustChangePassword: Boolean(user.mustChangePassword),
+      emailVerified: user.emailVerified !== false, // ACC-02: older accounts count as verified
       userId: user.id,
       email: user.email,
       role: user.role,
