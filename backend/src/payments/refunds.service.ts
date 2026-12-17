@@ -10,6 +10,7 @@ import { BookingType } from './booking-type.enum';
 import { Payment, PaymentDocument, PaymentStatus } from './schemas/payment.schema';
 import { Refund, RefundDocument, RefundStatus } from './schemas/refund.schema';
 import { StripeService } from './stripe.service';
+import { sameId } from './same-id';
 
 @Injectable()
 export class RefundsService {
@@ -35,7 +36,7 @@ export class RefundsService {
       return null;
     }
     const payment = await this.paymentModel
-      .findOne({ bookingType: type, bookingId, status: PaymentStatus.SUCCEEDED })
+      .findOne({ bookingType: type, bookingId: sameId(bookingId), status: PaymentStatus.SUCCEEDED })
       .exec();
     if (!payment) {
       throw new NotFoundException('No successful payment found for this booking');
@@ -84,7 +85,7 @@ export class RefundsService {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('Invalid refund id');
     }
-    const refund = await this.refundModel.findOne({ _id: id, userId }).exec();
+    const refund = await this.refundModel.findOne({ _id: id, userId: sameId(userId) }).exec();
     if (!refund) {
       throw new NotFoundException('Refund not found');
     }
