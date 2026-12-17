@@ -19,6 +19,8 @@ import { BookingType } from '../payments/booking-type.enum';
 
 // userId may be stored as an ObjectId or as a string (schema type resolves to Mixed), so match both forms
 const sameUser = (userId: string) => ({ $in: [userId, new Types.ObjectId(userId)] as any[] });
+// A traveler needs at least this long between landing and the next take-off (FLT overlap rule)
+export const MIN_CONNECTION_MINUTES = 60;
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import {
@@ -71,6 +73,11 @@ export class FlightBookingsService {
           'Flight or cabin unavailable, or not enough seats',
         );
       }
+      // One hold at a time per traveler: writing the user's document makes two parallel holds
+      // (two tabs) conflict, so the second one is retried and then sees the first one.
+      await this.connection
+        .collection('users')
+        .updateOne({ _id: new Types.ObjectId(user.userId) }, { $set: { lastHoldAttemptAt: now } }, { session });
       await this.assertNoOverlappingBooking(user.userId, target, now, session);
 
       const airline = await this.airlines
@@ -135,7 +142,8 @@ export class FlightBookingsService {
   /**
    * A traveler cannot be on two flights at the same time: refuse a new hold when they already
    * have an active booking (CONFIRMED, or HELD / PENDING_PAYMENT whose hold has not expired)
-   * on a flight whose departure-arrival window overlaps this one. This also covers the same flight twice.
+   * on a flight whose departure-arrival window overlaps this one, or is less than
+   * MIN_CONNECTION_MINUTES away from it. This also covers the same flight twice.
    */
   private async assertNoOverlappingBooking(
     userId: string,
@@ -159,26 +167,32 @@ export class FlightBookingsService {
       .lean();
     if (!active.length) return;
 
+    const gapMs = MIN_CONNECTION_MINUTES * 60_000;
     const clash = await this.flights
       .findOne({
         _id: { $in: active.map((b) => b.flightId) },
         status: { $ne: 'CANCELLED' },
-        departureAt: { $lt: target.arrivalAt },
-        arrivalAt: { $gt: target.departureAt },
+        departureAt: { $lt: new Date(target.arrivalAt.getTime() + gapMs) },
+        arrivalAt: { $gt: new Date(target.departureAt.getTime() - gapMs) },
       })
-      .select('flightNumber departureAirportCode arrivalAirportCode departureAt')
+      .select('flightNumber departureAirportCode arrivalAirportCode departureAt arrivalAt')
       .session(session)
       .lean();
     if (!clash) return;
 
     const booking = active.find((b) => String(b.flightId) === String(clash._id));
     const same = String(clash._id) === String(target._id);
+    const overlaps = clash.departureAt < target.arrivalAt && clash.arrivalAt > target.departureAt;
+    const other =
+      `your booking ${booking?.bookingReference} on flight ${clash.flightNumber} ` +
+      `(${clash.departureAirportCode} → ${clash.arrivalAirportCode}, departs ${clash.departureAt.toISOString().slice(0, 16).replace('T', ' ')} UTC)`;
     throw new ConflictException(
       same
         ? `You already have a booking on this flight (${booking?.bookingReference}). Add all passengers to one booking instead.`
-        : `This flight overlaps with your booking ${booking?.bookingReference} on flight ${clash.flightNumber} ` +
-          `(${clash.departureAirportCode} → ${clash.arrivalAirportCode}, departs ${clash.departureAt.toISOString().slice(0, 16).replace('T', ' ')} UTC). ` +
-          'You cannot be on two flights at the same time.',
+        : overlaps
+          ? `This flight overlaps with ${other}. You cannot be on two flights at the same time.`
+          : `This flight is less than ${MIN_CONNECTION_MINUTES} minutes from ${other}. ` +
+            'Leave at least 1 hour between landing and your next flight.',
     );
   }
 
