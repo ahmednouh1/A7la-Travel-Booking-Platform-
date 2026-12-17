@@ -32,7 +32,8 @@ export function BookingForm({ hotelId, rooms, checkIn, checkOut, guests, nights 
         method: 'POST',
         body: { hotelId, roomIds: selected, checkIn, checkOut, guests },
       });
-      router.push(`/bookings/hotels/${booking._id}`);
+      // Same flow as flights: review and accept the policies, then pay.
+      router.push(`/checkout?type=hotel&bookingId=${encodeURIComponent(booking._id)}`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not create the booking. Please try again.');
       if (e instanceof ApiError && e.status === 409) {
@@ -71,7 +72,7 @@ export function BookingForm({ hotelId, rooms, checkIn, checkOut, guests, nights 
           {submitting ? 'Reserving...' : 'Reserve selected rooms'}
         </button>
       </div>
-      <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-base leading-7 text-amber-950">This creates a temporary room hold. Payment is unavailable in this version; no payment is completed here.</p>
+      <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-base leading-7 text-amber-950">The selected rooms are held for you for 10 minutes. Next you review the hotel policies and pay with a Stripe test card.</p>
     </div>
   );
 }

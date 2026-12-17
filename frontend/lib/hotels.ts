@@ -175,7 +175,7 @@ export function paymentStatusMessage(booking: HotelBooking): string {
     return 'The booking was cancelled. Any held rooms have been released.';
   }
   if (booking.bookingStatus === 'PENDING_PAYMENT') {
-    return 'Payment is unavailable in this version. The booking is still pending and no completed payment is recorded.';
+    return 'Payment is still needed. Pay before the room hold expires, otherwise the rooms are released.';
   }
   return 'The booking status and payment status do not match. Contact support before relying on this reservation.';
 }
