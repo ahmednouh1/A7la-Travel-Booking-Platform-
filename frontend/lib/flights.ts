@@ -31,7 +31,30 @@ export type FlightSearchResult = {
 export type Airport = { iataCode: string; name: string; cityId: string; countryId: string; timeZone: string };
 
 export type BaggagePolicy = { checkedBaggageKg?: number; cabinBaggageKg?: number; extraBaggagePrice?: number };
-export type CancellationPolicy = { refundable?: boolean; deadlineHours?: number; fee?: number };
+export type RefundTier = { daysBefore: number; refundPercent: number };
+export type CancellationPolicy = { refundable?: boolean; deadlineHours?: number; fee?: number; tiers?: RefundTier[] };
+
+/** Official refund tiers, used as the default in the airline policy form. */
+export const DEFAULT_REFUND_TIERS: RefundTier[] = [
+  { daysBefore: 7, refundPercent: 100 },
+  { daysBefore: 3, refundPercent: 50 },
+  { daysBefore: 1, refundPercent: 20 },
+];
+
+/** Plain-language refund rule, the same one the backend applies when a traveler cancels. */
+export function describeRefund(policy: CancellationPolicy): string[] {
+  if (!policy.refundable) return ['Non-refundable: no refund after payment.'];
+  const tiers = [...(policy.tiers ?? [])].sort((a, b) => b.daysBefore - a.daysBefore);
+  if (tiers.length) {
+    const lines = tiers.map((t) => `${t.daysBefore}+ days before departure: ${t.refundPercent}% refund`);
+    lines.push(`Less than ${tiers[tiers.length - 1].daysBefore} day(s) before departure: no refund`);
+    return lines;
+  }
+  return [
+    `Refundable if cancelled at least ${policy.deadlineHours ?? 0} hours before departure.`,
+    `Cancellation fee: ${money(Number(policy.fee ?? 0))}`,
+  ];
+}
 
 export type Airline = {
   _id: string;
