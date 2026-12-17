@@ -1,6 +1,12 @@
 name: Flight booking backend regression checks
 
 on:
+  push:
+    branches:
+      - fix/abdelrahman-flight-booking-hardening
+    paths:
+      - "backend/**"
+      - ".github/workflows/flight-booking-ci.yml"
   pull_request:
     paths:
       - "backend/**"
