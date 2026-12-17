@@ -208,26 +208,17 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
     }).lean();
     expect(expiredBeforeRetry).toHaveLength(1);
     const expiredUsingServiceFilter = await bookings.find({
-      flightId: String(flightId),
+      flightId: new Types.ObjectId(String(flightId)),
       cabinId: 'EXPIRING-SEAT',
       status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
       holdExpiresAt: { $lte: new Date() },
     }).lean();
     expect(expiredUsingServiceFilter).toHaveLength(1);
 
-    let second: any;
-    try {
-      second = await service.createHold(
-        { flightId: String(flightId), cabinId: 'EXPIRING-SEAT', passengerCount: 1 },
-        { userId: String(new Types.ObjectId()) } as any,
-      );
-    } catch (error) {
-      const holdAfterFailure = await bookings.findById(first.hold._id).lean();
-      const flightAfterFailure = await flights.findById(flightId).lean();
-      throw new Error(
-        `Expired-hold retry failed: status=${holdAfterFailure?.status}, availableSeats=${flightAfterFailure?.cabins?.[0]?.availableSeats}, cause=${String(error)}`,
-      );
-    }
+    const second = await service.createHold(
+      { flightId: String(flightId), cabinId: 'EXPIRING-SEAT', passengerCount: 1 },
+      { userId: String(new Types.ObjectId()) } as any,
+    );
 
     const expired = await bookings.findById(first.hold._id).lean();
     const savedFlight = await flights.findById(flightId).lean();
