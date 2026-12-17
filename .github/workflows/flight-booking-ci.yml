@@ -21,7 +21,7 @@ jobs:
         env:
           MONGODB_REPLICA_SET_MODE: primary
           MONGODB_REPLICA_SET_NAME: rs0
-          MONGODB_ADVERTISED_HOSTNAME: mongodb
+          MONGODB_ADVERTISED_HOSTNAME: 127.0.0.1
           ALLOW_EMPTY_PASSWORD: "yes"
         ports:
           - 27017:27017
@@ -49,7 +49,7 @@ jobs:
         working-directory: backend
         env:
           RUN_FLIGHT_CONCURRENCY_INTEGRATION: "true"
-          MONGODB_TEST_URI: mongodb://mongodb:27017/a7la_flight_booking_test?replicaSet=rs0&directConnection=true
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/a7la_flight_booking_test?replicaSet=rs0
         run: npm test -- --runInBand
 
       - name: Build backend
