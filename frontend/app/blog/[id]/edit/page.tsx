@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/ErrorState';
 import { Loading } from '@/components/Loading';
 import { PostEditor } from '../../_components/PostEditor';
 import { ImagesManager } from './ImagesManager';
+import { ItineraryPicker, type PickableItinerary } from './ItineraryPicker';
 
 export const metadata: Metadata = { title: 'Edit post' };
 
@@ -50,6 +51,11 @@ async function EditContent({ params, searchParams }: { params: Params; searchPar
     return <ErrorState message="You can only edit your own posts." />;
   }
 
+  // BLG-13: my itineraries, for the "attach an itinerary" picker (only public ones can be attached)
+  const mine = await apiServer<{ items: PickableItinerary[] }>('/itineraries?page=1&limit=100')
+    .then((r) => r.items)
+    .catch(() => null);
+
   return (
     <>
       {justCreated && (
@@ -59,6 +65,7 @@ async function EditContent({ params, searchParams }: { params: Params; searchPar
       )}
       <PostEditor post={post} />
       <ImagesManager postId={post.id} authorId={post.author.id} initialImages={post.images} />
+      <ItineraryPicker postId={post.id} attached={post.itinerary ?? null} itineraries={mine} />
       <Link href={`/blog/${post.id}`} className="inline-block text-sm text-blue-600 hover:underline">
         View post &rarr;
       </Link>

@@ -32,6 +32,7 @@ import { CreateCommentDto } from './dto/create-comment.dto';
 import { CreatePostDto } from './dto/create-post.dto';
 import { SearchPostsDto } from './dto/search-posts.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
+import { AttachItineraryDto } from './dto/attach-itinerary.dto';
 import { LikesService } from './likes.service';
 import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 import { ParseMongoIdPipe } from './parse-mongo-id.pipe';
@@ -104,6 +105,19 @@ export class PostsController {
     @Body() dto: UpdatePostDto,
   ) {
     return this.postsService.update(id, user.userId, dto);
+  }
+
+  @Patch(':id/itinerary')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Attach one of my public itineraries to my post, or null to remove it (BLG-13, optional)' })
+  @ApiResponse({ status: 403, description: 'Not your post or not your itinerary' })
+  @ApiResponse({ status: 400, description: 'The itinerary is private' })
+  attachItinerary(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: AttachItineraryDto,
+  ) {
+    return this.postsService.attachItinerary(id, user.userId, dto);
   }
 
   @Delete(':id')

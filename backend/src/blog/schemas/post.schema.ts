@@ -49,6 +49,10 @@ export class Post {
   @Prop({ default: 0 }) // likes + comments, used to sort search results (BLG-09)
   score: number;
 
+  // BLG-13 (optional): one public itinerary of the author shown with the post
+  @Prop({ type: Types.ObjectId, ref: 'Itinerary', default: null })
+  itineraryId: Types.ObjectId | null;
+
   @Prop({ default: false }) // GEN-10: hidden by admin, visible only to author + admins
   isHidden: boolean;
 
