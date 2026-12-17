@@ -80,7 +80,8 @@ describe('ItineraryBonusesService', () => {
 
     expect(hotelBookingFindOne).toHaveBeenCalledWith({
       _id: bookingId,
-      userId: user.userId,
+      // ids are saved as text or ObjectId (Mongoose 9 Mixed): both forms must match
+      userId: { $in: [user.userId, new Types.ObjectId(user.userId)] },
       bookingStatus: 'CONFIRMED',
     });
     expect(itinerary.bookings[0]).toEqual({
@@ -101,7 +102,8 @@ describe('ItineraryBonusesService', () => {
 
     expect(flightBookingFindOne).toHaveBeenCalledWith({
       _id: bookingId,
-      userId: user.userId,
+      // ids are saved as text or ObjectId (Mongoose 9 Mixed): both forms must match
+      userId: { $in: [user.userId, new Types.ObjectId(user.userId)] },
       status: 'CONFIRMED',
     });
     expect(itinerary.bookings[0]).toEqual({
