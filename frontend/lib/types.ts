@@ -8,4 +8,5 @@ export type PublicUser = {
   preferredCurrency: string;
   role: string;
   status: string;
+  emailVerified?: boolean;
 };

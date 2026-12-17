@@ -6,5 +6,6 @@ export interface AuthUser {
   role: Role;
   providerId?: string;
   mustChangePassword?: boolean;
+  emailVerified?: boolean;
   sid?: string;
 }

@@ -19,6 +19,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { AdminModule } from './admin/admin.module';
 
 import { FavouritesModule } from './favourites/favourites.module';
+import { MailModule } from './mail/mail.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -29,6 +30,7 @@ import { FavouritesModule } from './favourites/favourites.module';
         uri: configService.getOrThrow<string>('MONGODB_URI'),
       }),
     }),
+    MailModule, // bonus: email (ACC-02, ACC-07, notifications)
     AuditLogsModule,
     UsersModule,
     AuthModule,

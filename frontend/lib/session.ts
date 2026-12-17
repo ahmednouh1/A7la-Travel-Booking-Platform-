@@ -10,6 +10,7 @@ export type SessionUser = {
   role: string;
   providerId?: string;
   mustChangePassword?: boolean; // ACC-07a: temporary password, must be changed first
+  emailVerified?: boolean; // ACC-02 (bonus): false until the emailed link is opened
 };
 
 /** Returns the logged-in user, or null for guests. Used by layouts and protected pages. */

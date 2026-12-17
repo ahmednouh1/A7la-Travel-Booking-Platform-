@@ -23,6 +23,22 @@ export class UsersService {
     return this.userModel.findOne({ email: email.toLowerCase() }).select('+passwordHash');
   }
 
+  findByEmail(email: string) {
+    return this.userModel.findOne({ email: email.toLowerCase() });
+  }
+
+  /** ACC-02: the user a verification link belongs to (the token hash is unique per user). */
+  findByEmailVerifyTokenHash(tokenHash: string) {
+    return this.userModel.findOne({ emailVerifyTokenHash: tokenHash }).select('+emailVerifyTokenHash');
+  }
+
+  /** ACC-07: the user a password reset link belongs to. */
+  findByPasswordResetTokenHash(tokenHash: string) {
+    return this.userModel
+      .findOne({ passwordResetTokenHash: tokenHash })
+      .select('+passwordHash +passwordResetTokenHash +passwordResetExpires');
+  }
+
   existsByEmail(email: string) {
     return this.userModel.exists({ email: email.toLowerCase() });
   }

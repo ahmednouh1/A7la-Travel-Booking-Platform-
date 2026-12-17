@@ -12,3 +12,8 @@ export const PASSWORD_MESSAGE = 'Password must contain at least one letter and o
 
 // ACC-09: currencies a traveler can prefer (the currencies of the official Countries dataset)
 export const SUPPORTED_CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'JPY'] as const;
+
+// Bonus ACC-02 / ACC-07: one-time email links
+export const VERIFY_EMAIL_HOURS = 24; // a verification link works for 24 hours
+export const RESET_PASSWORD_MINUTES = 30; // a password reset link works for 30 minutes
+export const EMAIL_RESEND_SECONDS = 60; // at most one email of each kind per minute per user

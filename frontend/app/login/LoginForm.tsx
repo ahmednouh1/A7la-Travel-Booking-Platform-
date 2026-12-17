@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -51,6 +52,9 @@ export function LoginForm() {
       <FormField label="Password" htmlFor="password" error={errors.password?.message}>
         <input id="password" type="password" autoComplete="current-password" className={inputClass} {...register('password')} />
       </FormField>
+      <div className="-mt-2 text-right">
+        <Link href="/forgot-password" className="text-sm text-blue-600 hover:underline">Forgot password?</Link>
+      </div>
       <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
         {isSubmitting ? 'Logging in...' : 'Log in'}
       </button>

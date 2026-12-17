@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getSession } from '@/lib/session';
 import { LogoutButton } from './LogoutButton';
 import { NotificationBell } from './NotificationBell';
+import { VerifyEmailBanner } from './VerifyEmailBanner';
 /** If the backend is down we show the guest navbar instead of crashing every page. */
 async function safeSession() {
   try {
@@ -68,6 +69,7 @@ export async function Navbar() {
           )}
         </div>
       </nav>
+      {user && user.emailVerified === false && <VerifyEmailBanner email={user.email} />}
     </header>
   );
 }
