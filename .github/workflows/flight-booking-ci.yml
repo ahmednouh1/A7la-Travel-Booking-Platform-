@@ -15,6 +15,19 @@ jobs:
     name: Backend tests and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+          --health-start-period 10s
+          --replSet rs0
+          --bind_ip_all
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -30,8 +43,23 @@ jobs:
         working-directory: backend
         run: npm ci
 
+      - name: Initialize MongoDB replica set
+        run: |
+          mongosh --host 127.0.0.1:27017 --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          for attempt in {1..30}; do
+            if mongosh --host 127.0.0.1:27017 --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MongoDB replica set did not become primary" >&2
+          exit 1
+
       - name: Run backend regression tests
         working-directory: backend
+        env:
+          RUN_FLIGHT_CONCURRENCY_INTEGRATION: "true"
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/a7la_flight_booking_test?replicaSet=rs0
         run: npm test -- --runInBand
 
       - name: Build backend
