@@ -17,7 +17,7 @@ const categories = [
   { value: 'activities', label: 'Activities' },
 ] as const;
 
-const currencies = ['USD', 'EUR', 'GBP', 'EGP', 'SAR', 'AED'];
+const currencies = ['USD', 'EUR', 'GBP', 'EGP', 'SAR', 'AED', 'JPY'];
 const transportModes: { value: TransportMode; label: string }[] = [
   { value: 'flight', label: 'Flight' },
   { value: 'train', label: 'Train' },
