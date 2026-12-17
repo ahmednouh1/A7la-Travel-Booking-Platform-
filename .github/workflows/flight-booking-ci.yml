@@ -15,21 +15,6 @@ jobs:
     name: Backend tests and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      mongodb:
-        image: bitnami/mongodb:7.0
-        env:
-          MONGODB_REPLICA_SET_MODE: primary
-          MONGODB_REPLICA_SET_NAME: rs0
-          MONGODB_ADVERTISED_HOSTNAME: 127.0.0.1
-          ALLOW_EMPTY_PASSWORD: "yes"
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -44,6 +29,25 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci
+
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name flight-booking-mongodb -p 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec flight-booking-mongodb mongosh --quiet --eval 'db.adminCommand({ ping: 1 })' >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec flight-booking-mongodb mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]})'
+          for attempt in {1..30}; do
+            if docker exec flight-booking-mongodb mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MongoDB replica set did not become primary" >&2
+          exit 1
 
       - name: Run backend regression tests
         working-directory: backend
