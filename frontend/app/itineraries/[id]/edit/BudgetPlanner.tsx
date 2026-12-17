@@ -39,7 +39,7 @@ type TransportFormValues = Pick<TransportCost, 'fromCity' | 'toCity' | 'mode' | 
 
 export function BudgetPlanner({ itineraryId, days }: Props) {
   const router = useRouter();
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState('EGP');
   const [summary, setSummary] = useState<BudgetSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -456,8 +456,8 @@ function CurrencyInput({ defaultValue }: { defaultValue?: string }) {
       minLength={3}
       maxLength={3}
       pattern="[A-Za-z]{3}"
-      defaultValue={defaultValue ?? 'USD'}
-      placeholder="Currency (e.g. USD)"
+      defaultValue={defaultValue ?? 'EGP'}
+      placeholder="Currency (e.g. EGP)"
       aria-label="Currency code"
       className={inputClass}
     />

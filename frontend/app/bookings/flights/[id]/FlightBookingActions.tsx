@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ErrorState } from '@/components/ErrorState';
 
 type CancelResponse = { refundAmount?: number; refund?: { status?: string; amount?: number; message?: string } | null };
-const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value);
+const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value);
 
 export function FlightBookingActions({ bookingId, status }: { bookingId: string; status: string }) {
   const router = useRouter();

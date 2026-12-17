@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Flight booking details' };
 
 type Booking = { _id: string; bookingReference: string; status: string; cabin: string; cabinId: string; passengerCount: number; agreedPrice: number; unitPrice: number; refundAmount?: number; holdExpiresAt?: string; confirmedAt?: string; passengers?: { firstName: string; lastName: string; passengerType: string; dateOfBirth: string; passportNumber: string; baggage?: { checkedBags: number; cabinBags: number; extraBaggageKg: number } }[]; flightId?: { _id: string; flightNumber: string; departureAirportCode: string; arrivalAirportCode: string; departureAt: string; arrivalAt: string; status: string } };
 const dateTime = (value?: string) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(value)) : '—';
-const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value);
+const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value);
 
 export default async function FlightBookingDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(['USER']);

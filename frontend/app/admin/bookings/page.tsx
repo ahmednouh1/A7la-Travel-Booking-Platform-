@@ -15,7 +15,7 @@ type SearchParams = Promise<{ page?: string }>;
 const dateTime = (value: string) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 const money = (value?: number) =>
-  typeof value === 'number' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value) : '-';
+  typeof value === 'number' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value) : '-';
 
 function details(b: AdminBookingItem) {
   if (b.bookingType === 'FLIGHT') {

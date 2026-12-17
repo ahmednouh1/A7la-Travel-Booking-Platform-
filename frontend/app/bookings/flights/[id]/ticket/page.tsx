@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Flight e-ticket' };
 
 type Ticket = { ticketType: string; bookingReference: string; passengerNames: string[]; cabin: string; passengerCount: number; agreedPrice: number; issuedAt?: string; flight?: { flightNumber: string; departureAirportCode: string; arrivalAirportCode: string; departureAt: string; arrivalAt: string } };
 const dateTime = (value?: string) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(value)) : '—';
-const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value);
+const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value);
 
 export default async function FlightTicketPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(['USER']);
