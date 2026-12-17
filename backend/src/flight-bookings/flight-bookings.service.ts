@@ -26,7 +26,7 @@ const sameUser = (userId: string) => ({ $in: [userId, new Types.ObjectId(userId)
 export const MIN_CONNECTION_MINUTES = 60;
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
 import { checkPassengers } from './passenger-rules';
-import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
+import { CreateFlightHoldDto, MAX_FLIGHT_PASSENGERS } from './dto/create-flight-hold.dto';
 import {
   FlightBooking,
   FlightBookingDocument,
@@ -60,6 +60,9 @@ export class FlightBookingsService {
   async createHold(dto: CreateFlightHoldDto, user: AuthUser) {
     if (!Types.ObjectId.isValid(dto.flightId)) {
       throw new BadRequestException('Invalid flight id');
+    }
+    if (!Number.isInteger(dto.passengerCount) || dto.passengerCount < 1 || dto.passengerCount > MAX_FLIGHT_PASSENGERS) {
+      throw new BadRequestException(`A flight hold must contain between 1 and ${MAX_FLIGHT_PASSENGERS} passengers`);
     }
     const now = new Date();
     const expiresAt = new Date(now.getTime() + this.holdDurationMinutes * 60_000);
@@ -212,8 +215,8 @@ export class FlightBookingsService {
     if (!Types.ObjectId.isValid(dto.holdId)) {
       throw new BadRequestException('Invalid hold id');
     }
-    if (!Array.isArray(dto.passengers) || dto.passengers.length < 1 || dto.passengers.length > 9) {
-      throw new BadRequestException('A flight booking must contain between 1 and 9 passengers');
+    if (!Array.isArray(dto.passengers) || dto.passengers.length < 1 || dto.passengers.length > MAX_FLIGHT_PASSENGERS) {
+      throw new BadRequestException('A flight booking must contain between 1 and ${MAX_FLIGHT_PASSENGERS} passengers');
     }
 
     const session = await this.connection.startSession();
