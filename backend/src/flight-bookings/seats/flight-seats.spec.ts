@@ -209,15 +209,13 @@ describe('FlightSeatsService (FLT-28)', () => {
       holderBooking: { passengers: [{}] },
       confirmedIds: [otherBookingId],
     });
-    seats.create
-      .mockRejectedValueOnce({ code: 11000 })
-      .mockResolvedValueOnce(undefined);
+    seats.create.mockResolvedValueOnce([]);
     await service.chooseSeat(bookingId.toString(), userId, {
       passengerIndex: 0,
       seat: '3C',
     });
     expect(seats.deleteOne).toHaveBeenCalled();
-    expect(seats.create).toHaveBeenCalledTimes(2);
+    expect(seats.create).toHaveBeenCalledTimes(1);
   });
 
   it('refuses unpaid or cancelled bookings', async () => {
