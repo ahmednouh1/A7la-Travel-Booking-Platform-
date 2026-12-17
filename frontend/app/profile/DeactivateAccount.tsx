@@ -41,7 +41,7 @@ export function DeactivateAccount() {
       <ConfirmDialog
         open={open}
         title="Deactivate your account?"
-        message="You will be logged out and will not be able to log in with this account again."
+        message="You will be logged out and will not be able to log in with this account again. If you still have an upcoming confirmed flight or hotel booking, cancel it first."
         confirmLabel="Yes, deactivate"
         destructive
         loading={busy}

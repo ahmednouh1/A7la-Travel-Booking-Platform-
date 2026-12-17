@@ -23,7 +23,10 @@ describe('PublicItinerariesService', () => {
   beforeEach(() => {
     model = { findOne: jest.fn(), create: jest.fn() };
     transports = { aggregate: jest.fn().mockResolvedValue([]), insertMany: jest.fn() };
-    users = { findById: jest.fn().mockReturnValue(leanQuery({ firstName: 'Ahmed', lastName: 'Hany' })) };
+    users = {
+      findById: jest.fn().mockReturnValue(leanQuery({ firstName: 'Ahmed', lastName: 'Hany' })),
+      find: jest.fn().mockReturnValue({ distinct: jest.fn().mockResolvedValue([]) }),
+    };
     service = new PublicItinerariesService(model as any, transports as any, users as any);
   });
 
@@ -46,7 +49,7 @@ describe('PublicItinerariesService', () => {
       attribution: { authorName: 'Ahmed Hany', isClone: false },
       transportCosts: costs,
     }));
-    expect(users.findById).toHaveBeenCalledWith(owner, 'firstName lastName');
+    expect(users.findById).toHaveBeenCalledWith(owner, 'firstName lastName status');
     const pipeline = transports.aggregate.mock.calls[0][0];
     expect(pipeline[0].$match.$or[0].itineraryId.toString()).toBe(ITINERARY_ID);
     expect(pipeline[0].$match.$or[1].itineraryId).toBe(ITINERARY_ID);
@@ -67,7 +70,7 @@ describe('PublicItinerariesService', () => {
     await expect(service.getOne(ITINERARY_ID)).resolves.toEqual(expect.objectContaining({
       attribution: { authorName: 'Original Author', isClone: true },
     }));
-    expect(users.findById).toHaveBeenCalledWith(originalAuthor, 'firstName lastName');
+    expect(users.findById).toHaveBeenCalledWith(originalAuthor, 'firstName lastName status');
   });
 
   it('rejects a missing or private public lookup', async () => {
@@ -106,5 +109,26 @@ describe('PublicItinerariesService', () => {
       expect.objectContaining({ ...cost, itineraryId: copy._id }),
     ]);
     expect(copy).toEqual(expect.objectContaining({ isPublic: false }));
+  });
+
+  it('hides public itineraries of deactivated accounts from search and detail (ACC-12)', async () => {
+    const gone = new Types.ObjectId();
+    users.find.mockReturnValue({ distinct: jest.fn().mockResolvedValue([gone]) });
+    model.find = jest.fn().mockReturnValue({ sort: () => ({ skip: () => ({ limit: () => ({ lean: jest.fn().mockResolvedValue([]) }) }) }) });
+    model.countDocuments = jest.fn().mockResolvedValue(0);
+    await service.search({} as any);
+    const filter = model.find.mock.calls[0][0];
+    expect(filter.$and).toContainEqual({ owner: { $nin: [gone, String(gone)] } });
+
+    model.findOne.mockReturnValue(leanQuery(null));
+    await expect(service.getOne(ITINERARY_ID)).rejects.toThrow(NotFoundException);
+    expect(model.findOne.mock.calls[0][0].owner).toEqual({ $nin: [gone, String(gone)] });
+  });
+
+  it('shows "Deleted user" when the original author of a clone is deactivated (ACC-12)', async () => {
+    model.findOne.mockReturnValue(leanQuery({ _id: ITINERARY_ID, isPublic: true, owner: USER_ID, originalAuthor: OWNER_ID, clonedFrom: ITINERARY_ID }));
+    users.findById.mockReturnValue(leanQuery({ firstName: 'Ahmed', lastName: 'Hany', status: 'DEACTIVATED' }));
+    const result = await service.getOne(ITINERARY_ID);
+    expect(result.attribution).toEqual({ authorName: 'Deleted user', isClone: true });
   });
 });
