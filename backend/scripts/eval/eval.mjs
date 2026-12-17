@@ -13,7 +13,7 @@
 // and everything those users own). Other data in the database is not touched.
 import 'dotenv/config';
 import dns from 'node:dns';
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+if (process.env.EVAL_DNS === 'google') dns.setServers(['8.8.8.8', '1.1.1.1']); // only for networks that block Atlas lookups
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import Stripe from 'stripe';
@@ -32,7 +32,8 @@ const col = (name) => mongoose.connection.collection(name);
 
 async function connect() {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is missing in backend/.env');
-  await mongoose.connect(process.env.MONGODB_URI);
+  log('Connecting to the database...');
+  await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 15000 });
   log(`Connected to database "${mongoose.connection.name}"`);
 }
 
@@ -68,6 +69,7 @@ async function cleanup(data) {
   const emails = [...data.users.map((u) => u.email), LIVE.newModeratorEmail, LIVE.liveRegistrationEmail];
   const liveUsers = await col('users').find({ email: { $in: emails } }, { projection: { _id: 1 } }).toArray();
   const userIds = [...seedUsers, ...liveUsers.map((u) => u._id)];
+  const userIdsAny = [...userIds, ...userIds.map(String)]; // some collections store user ids as text
 
   const airlineDocs = await col('airlines').find({ $or: [{ _id: { $in: ids(data.airlines) } }, { code: { $in: [...data.airlines.map((a) => a.code), LIVE.newAirline.code] } }, { name: LIVE.newAirline.name }] }, { projection: { _id: 1, name: 1 } }).toArray();
   const airlineIds = airlineDocs.map((a) => a._id);
@@ -77,7 +79,7 @@ async function cleanup(data) {
   const hotelIds = hotelDocs.map((h) => h._id);
   const roomDocs = await col('rooms').find({ $or: [{ _id: { $in: ids(data.rooms) } }, { hotelId: { $in: hotelIds } }] }, { projection: { _id: 1 } }).toArray();
   const roomIds = roomDocs.map((r) => r._id);
-  const itinDocs = await col('itineraries').find({ $or: [{ _id: { $in: ids(data.itineraries) } }, { owner: { $in: userIds } }] }, { projection: { _id: 1 } }).toArray();
+  const itinDocs = await col('itineraries').find({ $or: [{ _id: { $in: ids(data.itineraries) } }, { owner: { $in: userIdsAny } }] }, { projection: { _id: 1 } }).toArray();
   const itinIds = itinDocs.map((i) => i._id);
   const postDocs = await col('posts').find({ $or: [{ _id: { $in: ids(data.posts) } }, { authorId: { $in: userIds } }] }, { projection: { _id: 1 } }).toArray();
   const postIds = postDocs.map((p) => p._id);
@@ -100,11 +102,11 @@ async function cleanup(data) {
   await del('favourites', { userId: { $in: userIds } });
   await del('notifications', { userId: { $in: userIds } });
   await del('auditlogs', { $or: [{ _id: { $in: ids(data.auditLogs) } }, { actorId: { $in: userIds } }, { targetId: { $in: [...userIds, ...airlineIds, ...hotelIds].map(String) } }] });
-  await del('policyacceptances', { userId: { $in: userIds } });
+  await del('policyacceptances', { userId: { $in: userIdsAny } });
   await del('refunds', { userId: { $in: userIds } });
   await del('payments', { userId: { $in: userIds } });
   await del('flightbookings', { $or: [{ _id: { $in: ids(data.flightBookings) } }, { _id: oid('HOLD-F5') }, { flightId: { $in: flightIds } }, { userId: { $in: userIds } }] });
-  await del('hotelbookings', { $or: [{ _id: { $in: ids(data.hotelBookings) } }, { hotelId: { $in: hotelIds } }, { userId: { $in: userIds } }] });
+  await del('hotelbookings', { $or: [{ _id: { $in: ids(data.hotelBookings) } }, { hotelId: { $in: hotelIds } }, { userId: { $in: userIdsAny } }] });
   await del('roomnights', { roomId: { $in: roomIds } });
   await del('rooms', { _id: { $in: roomIds } });
   await del('hotelpolicies', { hotelId: { $in: hotelIds } });
@@ -183,32 +185,33 @@ async function pay() {
   for (const it of items) {
     const already = await col('payments').findOne({ bookingId: it.b._id, status: { $in: ['SUCCEEDED', 'CANCELLED'] } });
     if (already) { log(`  ${it.code}: already paid (${already.stripePaymentIntentId})`); continue; }
+    const userOid = new mongoose.Types.ObjectId(String(it.b.userId));
     const metadata = { bookingType: it.type, bookingId: it.b._id.toString(), userId: it.b.userId.toString(), seed: 'a7la-eval', seedCode: it.code };
 
     if (it.status === 'EXPIRED') {
       // FB7 / HB3: hold expired -> PaymentIntent created and then cancelled
-      const pi = await stripe.paymentIntents.create({ amount: Math.round(it.amount * 100), currency: 'egp', payment_method_types: ['card'], metadata, description: `A7la eval ${it.code} (expired hold)` });
+      const pi = await stripe.paymentIntents.create({ amount: Math.round(it.amount * 100), currency: 'egp', automatic_payment_methods: { enabled: true, allow_redirects: 'never' }, metadata, description: `A7la eval ${it.code} (expired hold)` });
       await stripe.paymentIntents.cancel(pi.id);
-      await col('payments').insertOne({ userId: it.b.userId, bookingType: it.type, bookingId: it.b._id, stripePaymentIntentId: pi.id, amount: it.amount, currency: 'EGP', status: 'CANCELLED', createdAt: now, updatedAt: now });
+      await col('payments').insertOne({ userId: userOid, bookingType: it.type, bookingId: it.b._id, stripePaymentIntentId: pi.id, amount: it.amount, currency: 'EGP', status: 'CANCELLED', createdAt: now, updatedAt: now });
       log(`  ${it.code}: PaymentIntent ${pi.id} cancelled (expired hold)`);
       continue;
     }
 
     const pi = await stripe.paymentIntents.create({
-      amount: Math.round(it.amount * 100), currency: 'egp', payment_method: 'pm_card_visa', payment_method_types: ['card'],
+      amount: Math.round(it.amount * 100), currency: 'egp', payment_method: 'pm_card_visa', automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
       confirm: true, metadata, description: `A7la eval ${it.code}`,
     });
     if (pi.status !== 'succeeded') throw new Error(`${it.code}: PaymentIntent ${pi.id} is ${pi.status}`);
-    const payment = { _id: oid(`PAY-${it.code}`), userId: it.b.userId, bookingType: it.type, bookingId: it.b._id, stripePaymentIntentId: pi.id, amount: it.amount, currency: 'EGP', status: 'SUCCEEDED', createdAt: now, updatedAt: now };
+    const payment = { _id: oid(`PAY-${it.code}`), userId: userOid, bookingType: it.type, bookingId: it.b._id, stripePaymentIntentId: pi.id, amount: it.amount, currency: 'EGP', status: 'SUCCEEDED', createdAt: now, updatedAt: now };
     await col('payments').insertOne(payment);
-    await col('policyacceptances').updateOne({ bookingType: it.type, bookingId: it.b._id, userId: it.b.userId }, { $setOnInsert: { acceptedAt: now } }, { upsert: true });
+    await col('policyacceptances').updateOne({ bookingType: it.type, bookingId: String(it.b._id), userId: String(it.b.userId) }, { $setOnInsert: { acceptedAt: now } }, { upsert: true });
     if (it.type === 'hotel') await col('hotelbookings').updateOne({ _id: it.b._id }, { $set: { paymentId: payment._id } });
 
     if (it.status === 'CANCELLED') {
       // FB2 / HB6: cancelled history with a full refund visible in the Stripe dashboard
       const refundAmount = it.type === 'flight' ? it.b.refundAmount || it.amount : it.amount;
       const rf = await stripe.refunds.create({ payment_intent: pi.id, amount: Math.round(refundAmount * 100), metadata });
-      await col('refunds').insertOne({ userId: it.b.userId, paymentId: payment._id, bookingType: it.type, bookingId: it.b._id, stripeRefundId: rf.id, amount: refundAmount, currency: 'EGP', status: rf.status === 'succeeded' ? 'REFUNDED' : 'PENDING', createdAt: now, updatedAt: now });
+      await col('refunds').insertOne({ userId: userOid, paymentId: payment._id, bookingType: it.type, bookingId: it.b._id, stripeRefundId: rf.id, amount: refundAmount, currency: 'EGP', status: rf.status === 'succeeded' ? 'REFUNDED' : 'PENDING', createdAt: now, updatedAt: now });
       log(`  ${it.code}: paid ${it.amount} EGP (${pi.id}) and refunded ${refundAmount} EGP (${rf.id})`);
     } else {
       log(`  ${it.code}: paid ${it.amount} EGP (${pi.id})`);
@@ -293,11 +296,34 @@ ${[1, 2, 3, 4, 5].map((i) => row(`X${i}`, data.users.find((u) => u._id.equals(oi
 }
 
 async function check() {
-  const D = await col('flights').findOne({ _id: oid('F1') });
-  log(D ? `F1 departs ${D.departureAt.toISOString()}` : 'Not seeded yet');
-  for (const [name, filter] of [['users', { email: /@a7la\.test$/ }], ['flights', { airlineId: { $in: ['AL1', 'AL2', 'AL4'].map(oid) } }], ['flightbookings', { bookingReference: /^EVL-/ }], ['hotelbookings', { hotelId: { $in: ['H1', 'H2', 'H4'].map(oid) } }], ['payments', { userId: { $in: (await col('users').find({ email: /@a7la\.test$/ }).toArray()).map((u) => u._id) } }], ['reviews', { hotelId: oid('H1') }], ['posts', { tags: 'luxor', status: 'PUBLISHED' }]]) {
-    log(`  ${name}: ${await col(name).countDocuments(filter)}`);
+  // Every seeded record should exist: prints MISSING for anything that was deleted or changed
+  const D0 = parseD('2026-12-16');
+  const data = buildData(D0, '', '');
+  const groups = [['users', data.users], ['airlines', data.airlines], ['flights', data.flights], ['flightbookings', data.flightBookings],
+    ['hotels', data.hotels], ['rooms', data.rooms], ['hotelbookings', data.hotelBookings], ['reviews', data.reviews],
+    ['itineraries', data.itineraries], ['posts', data.posts], ['comments', data.comments], ['reports', data.reports], ['notifications', data.notifications]];
+  let missing = 0;
+  for (const [name, docs] of groups) {
+    const found = await col(name).find({ _id: { $in: docs.map((d) => d._id) } }, { projection: { _id: 1 } }).toArray();
+    const have = new Set(found.map((f) => String(f._id)));
+    const lost = docs.filter((d) => !have.has(String(d._id)));
+    missing += lost.length;
+    log(`  ${name}: ${found.length}/${docs.length}${lost.length ? '  MISSING: ' + lost.map((d) => d.email || d.bookingReference || d.title || d.name || d.flightNumber || d.roomNumber || String(d._id)).slice(0, 8).join(', ') : ''}`);
   }
+  // Same lookups the app does (text user id): if these are 0, the traveler sees empty lists
+  for (const u of ['U1', 'U2']) {
+    const id = String(oid(u));
+    const [it, hb] = await Promise.all([col('itineraries').countDocuments({ owner: id }), col('hotelbookings').countDocuments({ userId: id })]);
+    const wantIt = data.itineraries.filter((d) => d.owner === id).length;
+    const wantHb = data.hotelBookings.filter((d) => d.userId === id).length;
+    if (it < wantIt || hb < wantHb) missing += 1;
+    log(`  ${u} as the app sees it: itineraries ${it}/${wantIt}, hotel bookings ${hb}/${wantHb}${it < wantIt || hb < wantHb ? '  <- NOT VISIBLE in the app' : ''}`);
+  }
+  const status = await col('users').find({ _id: { $in: ['U3', 'U4'].map(oid) } }, { projection: { email: 1, status: 1, lockedUntil: 1 } }).toArray();
+  for (const u of status) log(`  ${u.email}: ${u.status}${u.lockedUntil ? ' locked until ' + u.lockedUntil.toISOString() : ''}`);
+  const paid = await col('payments').countDocuments({ userId: { $in: data.users.map((u) => u._id) }, status: 'SUCCEEDED' });
+  log(`  Stripe payments (SUCCEEDED): ${paid}`);
+  log(missing ? `\n${missing} seeded records are missing -> run: node scripts/eval/eval.mjs seed <evaluation date, e.g. 2026-12-19>` : '\nAll seeded records are present.');
 }
 
 // ---------------- main ----------------
