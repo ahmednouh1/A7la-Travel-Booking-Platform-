@@ -9,7 +9,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiConflictResponse, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -45,6 +45,7 @@ export class UsersController {
   @Delete('me')
   @HttpCode(200)
   @ApiOperation({ summary: 'Deactivate my account (ACC-12)' })
+  @ApiConflictResponse({ description: 'The user still has an upcoming confirmed flight or hotel booking' })
   async deleteMe(@CurrentUser() user: AuthUser, @Res({ passthrough: true }) res: Response) {
     await this.users.deactivate(user.userId);
     res.clearCookie(AUTH_COOKIE);

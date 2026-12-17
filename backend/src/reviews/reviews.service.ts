@@ -94,8 +94,9 @@ export class ReviewsService {
         .sort(sort)
         .skip((page - 1) * limit)
         .limit(limit)
-        .populate('userId', 'firstName lastName')
-        .lean(),
+        .populate('userId', 'firstName lastName status')
+        .lean()
+        .then((rows) => rows.map(hideDeactivatedAuthor)),
       this.reviewModel.countDocuments(filter),
       this.reviewModel.aggregate<{ avg: number }>([
         { $match: filter },
@@ -121,4 +122,17 @@ export class ReviewsService {
     }
     return review;
   }
+}
+
+/** ACC-12: reviews by a deactivated account stay, but the author is shown as "Deleted user". */
+function hideDeactivatedAuthor<T extends { userId?: unknown }>(review: T): T {
+  const author = review.userId as { _id?: unknown; status?: string } | null;
+  if (author && typeof author === 'object' && author.status === 'DEACTIVATED') {
+    return { ...review, userId: { _id: author._id, firstName: 'Deleted', lastName: 'user' } };
+  }
+  if (author && typeof author === 'object') {
+    const { status: _status, ...rest } = author;
+    return { ...review, userId: rest };
+  }
+  return review;
 }
