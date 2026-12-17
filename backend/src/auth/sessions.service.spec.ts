@@ -6,7 +6,7 @@ const USER_ID = new Types.ObjectId().toString();
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60 * 1000);
 
 function setup(session: Record<string, unknown> | null) {
-  const doc = session && { ...session, save: jest.fn() };
+  const doc = session && ({ ...session, save: jest.fn() } as Record<string, any>);
   const model = {
     create: jest.fn(),
     findOne: jest.fn().mockResolvedValue(doc),
