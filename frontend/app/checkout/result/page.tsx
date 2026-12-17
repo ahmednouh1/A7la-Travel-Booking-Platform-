@@ -40,13 +40,17 @@ async function ResultData({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
+  let payment: PaymentResponse;
   try {
-    const payment = await apiServer<PaymentResponse>(`/payments/${paymentId}`);
-    return <ResultView initial={payment} />;
+    payment = await apiServer<PaymentResponse>(`/payments/${paymentId}`);
   } catch (cause) {
-    if (cause instanceof ApiError && cause.status === 404) {
-      return <ErrorState message="This payment was not found." />;
-    }
-    return <ErrorState message={cause instanceof Error ? cause.message : 'Could not load the payment.'} />;
+    const message =
+      cause instanceof ApiError && cause.status === 404
+        ? 'This payment was not found.'
+        : cause instanceof Error
+          ? cause.message
+          : 'Could not load the payment.';
+    return <ErrorState message={message} />;
   }
+  return <ResultView initial={payment} />;
 }
