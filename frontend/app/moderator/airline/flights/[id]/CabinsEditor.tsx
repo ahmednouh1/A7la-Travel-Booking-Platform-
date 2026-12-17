@@ -62,7 +62,7 @@ function CabinRow({ flightId, cabin }: { flightId: string; cabin: Cabin }) {
         </p>
       </div>
       <label className="space-y-1">
-        <span className="text-xs text-gray-500">Price ($)</span>
+        <span className="text-xs text-gray-500">Price (EGP)</span>
         <input type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} className={`${inputClass} w-28`} />
       </label>
       <label className="space-y-1">
@@ -122,7 +122,7 @@ function AddCabin({ flightId, options }: { flightId: string; options: CabinClass
           </select>
         </label>
         <label className="space-y-1">
-          <span className="text-xs text-gray-500">Price ($)</span>
+          <span className="text-xs text-gray-500">Price (EGP)</span>
           <input type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} className={`${inputClass} w-28`} />
         </label>
         <label className="space-y-1">

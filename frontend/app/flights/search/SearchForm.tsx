@@ -79,7 +79,7 @@ export function SearchForm({ airports, values }: Props) {
           </select>
         </label>
         <label className="space-y-1 text-sm">
-          <span className="font-medium">Max price ($)</span>
+          <span className="font-medium">Max price (EGP)</span>
           <input type="number" name="maxPrice" min={0} defaultValue={values.maxPrice} placeholder="Any" className={inputClass} />
         </label>
         <label className="space-y-1 text-sm">

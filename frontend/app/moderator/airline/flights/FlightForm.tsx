@@ -168,7 +168,7 @@ export function FlightForm({ airlineId, airports, flight }: Props) {
                 aria-label="Price per passenger"
                 type="number"
                 min={0}
-                placeholder="Price ($)"
+                placeholder="Price (EGP)"
                 value={row.price}
                 onChange={(e) => setCabins(cabins.map((c, j) => (j === i ? { ...c, price: e.target.value } : c)))}
                 className={inputClass}

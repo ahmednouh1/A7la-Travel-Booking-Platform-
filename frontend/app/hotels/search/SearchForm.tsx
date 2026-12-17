@@ -30,11 +30,11 @@ export function SearchForm({ values }: { values: Values }) {
         <summary className="cursor-pointer font-semibold text-blue-800 hover:text-blue-900">Filters and sorting</summary>
         <div className="mt-4 grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
           <div className="min-w-0">
-            <label className={label} htmlFor="minPrice">Min nightly price ($)</label>
+            <label className={label} htmlFor="minPrice">Min nightly price (EGP)</label>
             <input id="minPrice" name="minPrice" type="number" min={0} step={1} defaultValue={values.minPrice} className={field} />
           </div>
           <div className="min-w-0">
-            <label className={label} htmlFor="maxPrice">Max nightly price ($)</label>
+            <label className={label} htmlFor="maxPrice">Max nightly price (EGP)</label>
             <input id="maxPrice" name="maxPrice" type="number" min={0} step={1} defaultValue={values.maxPrice} className={field} />
           </div>
           <div className="min-w-0">
