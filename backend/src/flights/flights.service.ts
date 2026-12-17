@@ -3,10 +3,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { ModuleRef } from '@nestjs/core';
+import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { Model, Types } from 'mongoose';
 import { Airline, AirlineDocument } from './schemas/airline.schema';
 import { CabinInventory, Flight, FlightDocument } from './schemas/flight.schema';
 import { Airport, AirportDocument } from './schemas/reference-data.schema';
+import { localDayRange } from './local-day';
+
+const utc = (d: Date) => d.toISOString().slice(0, 16).replace('T', ' ');
 import { AuthUser } from '../common/auth-user.interface';
 import { CreateAirlineDto, UpdateAirlineDto } from './dto/airline.dto';
 import { CreateFlightDto, UpdateCabinDto, UpdateFlightDto } from './dto/flight.dto';
@@ -21,7 +26,17 @@ export class FlightsService {
     @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
     @InjectModel(Airport.name) private readonly airports: Model<AirportDocument>,
     @InjectModel(FlightBooking.name) private readonly flightBookings: Model<FlightBookingDocument>,
+    // FlightBookingsModule imports this module, so look its service up at run time (no circular import)
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  private bookingsService() {
+    return this.moduleRef.get(FlightBookingsService, { strict: false });
+  }
+
+  private static label(f: { flightNumber: string; departureAirportCode: string; arrivalAirportCode: string; departureAt: Date }) {
+    return `${f.flightNumber} ${f.departureAirportCode} → ${f.arrivalAirportCode} (${f.departureAt.toISOString().slice(0, 16).replace('T', ' ')} UTC)`;
+  }
 
   private async airlineAccess(airlineId: string, user: AuthUser) {
     if (user.role === Role.ADMIN) return;
@@ -110,9 +125,17 @@ export class FlightsService {
     const counts = [adults, children, infants].map(Number);
     if (counts.some(n => !Number.isInteger(n) || n < 0) || counts[0] < 1) throw new BadRequestException('Passenger counts are invalid');
     const passengers = counts.reduce((a, b) => a + b, 0);
-    const start = new Date(departureDate), end = new Date(departureDate);
-    if (Number.isNaN(start.getTime())) throw new BadRequestException('Invalid departureDate');
-    end.setUTCDate(end.getUTCDate() + 1);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(departureDate) || Number.isNaN(new Date(departureDate).getTime())) {
+      throw new BadRequestException('Invalid departureDate');
+    }
+    // the date is the local day at each airport, and flights that already left are not shown
+    const [fromAirport, toAirport] = await Promise.all([
+      this.airports.findOne({ iataCode: from.toUpperCase() }).select('timeZone').lean(),
+      this.airports.findOne({ iataCode: to.toUpperCase() }).select('timeZone').lean(),
+    ]);
+    const now = new Date();
+    const { start: dayStart, end } = localDayRange(departureDate, fromAirport?.timeZone);
+    const start = dayStart < now ? now : dayStart;
     // airlineId may be stored as an ObjectId or as a string (schema type resolves to Mixed), so match both forms
     const activeAirlineIds = (
     await this.airlines.find({ isActive: true }).select('_id').lean()
@@ -144,8 +167,11 @@ export class FlightsService {
     const items = filtered.slice((pageNo - 1) * pageSize, pageNo * pageSize);
     let returnFlights: any[] = [];
     if (tripType === 'round-trip') {
-      const retStart = new Date(returnDate!); const retEnd = new Date(retStart); retEnd.setUTCDate(retEnd.getUTCDate() + 1);
-      if (Number.isNaN(retStart.getTime()) || retStart < end) throw new BadRequestException('returnDate must be a valid date after departureDate');
+      if (!/^\d{4}-\d{2}-\d{2}/.test(returnDate!) || returnDate!.slice(0, 10) < departureDate.slice(0, 10)) {
+        throw new BadRequestException('returnDate must be a valid date on or after departureDate');
+      }
+      const { start: retDayStart, end: retEnd } = localDayRange(returnDate!, toAirport?.timeZone);
+      const retStart = retDayStart < now ? now : retDayStart;
       const ret = await this.flights.find({
         departureAirportCode: to.toUpperCase(), arrivalAirportCode: from.toUpperCase(),
         departureAt: { $gte: retStart, $lt: retEnd }, status: { $ne: 'CANCELLED' },
@@ -183,11 +209,56 @@ export class FlightsService {
     if (!flight) throw new NotFoundException('Flight not found');
     return flight;
   }
+  /** FLT-09: refundable flag + refund tiers by days before departure (what cancellation applies). */
+  async updateCancellationPolicy(id: string, body: Record<string, unknown>, user: AuthUser) {
+    const refundable = body.refundable === true;
+    const raw = body.tiers === undefined ? [] : body.tiers;
+    if (!Array.isArray(raw) || raw.length > 5) throw new BadRequestException('tiers must be a list of at most 5 refund tiers');
+    const tiers = raw.map((t: { daysBefore?: unknown; refundPercent?: unknown }) => ({
+      daysBefore: Number(t?.daysBefore),
+      refundPercent: Number(t?.refundPercent),
+    }));
+    if (tiers.some((t) => !Number.isInteger(t.daysBefore) || t.daysBefore < 0 || t.daysBefore > 365)) {
+      throw new BadRequestException('Each tier needs daysBefore as whole days from 0 to 365');
+    }
+    if (tiers.some((t) => !Number.isFinite(t.refundPercent) || t.refundPercent < 0 || t.refundPercent > 100)) {
+      throw new BadRequestException('Each tier needs refundPercent from 0 to 100');
+    }
+    if (new Set(tiers.map((t) => t.daysBefore)).size !== tiers.length) {
+      throw new BadRequestException('Two tiers cannot have the same daysBefore');
+    }
+    // cancelling earlier can never give back less money
+    const sorted = [...tiers].sort((a, b) => b.daysBefore - a.daysBefore);
+    if (sorted.some((t, i) => i > 0 && t.refundPercent > sorted[i - 1].refundPercent)) {
+      throw new BadRequestException('A later cancellation cannot get a bigger refund than an earlier one');
+    }
+    const policy: Record<string, unknown> = { refundable, tiers: refundable ? sorted : [] };
+    if (refundable && !sorted.length) {
+      // old style policy (no tiers): keep the deadline and fee
+      policy.deadlineHours = Math.max(0, Number(body.deadlineHours ?? 0) || 0);
+      policy.fee = Math.max(0, Number(body.fee ?? 0) || 0);
+    }
+    return this.updateAirline(id, { cancellationPolicy: policy } as never, user);
+  }
+
   async updateFlight(id: string, dto: UpdateFlightDto, user: AuthUser) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
     const existing = await this.flights.findById(id);
     if (!existing) throw new NotFoundException('Flight not found');
     await this.flightAccess(existing, user);
+    const now = new Date();
+    if (existing.status === 'CANCELLED') throw new BadRequestException('A cancelled flight cannot be changed');
+    if (existing.departureAt.getTime() <= now.getTime()) {
+      throw new BadRequestException('This flight has already departed and can no longer be changed');
+    }
+    const routeChanged =
+      (dto.departureAirportCode && dto.departureAirportCode.toUpperCase() !== existing.departureAirportCode) ||
+      (dto.arrivalAirportCode && dto.arrivalAirportCode.toUpperCase() !== existing.arrivalAirportCode);
+    if (routeChanged && (await this.bookingsService().hasActiveBookings(id))) {
+      throw new ConflictException(
+        'Travelers have already booked this flight, so its route cannot be changed. Cancel it (they are refunded) and create a new flight instead.',
+      );
+    }
     const update = { ...dto } as Record<string, unknown>;
     if (dto.departureAirportCode || dto.arrivalAirportCode) {
       const [from, to] = await Promise.all([
@@ -204,7 +275,22 @@ export class FlightsService {
     const departure = (update.departureAt as Date) || existing.departureAt;
     const arrival = (update.arrivalAt as Date) || existing.arrivalAt;
     if (arrival <= departure) throw new BadRequestException('Arrival must be after departure');
-    return this.flights.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
+    if (dto.departureAt && departure.getTime() <= now.getTime()) {
+      throw new BadRequestException('The new departure time must be in the future');
+    }
+    const updated = await this.flights.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
+    const timesChanged =
+      departure.getTime() !== existing.departureAt.getTime() || arrival.getTime() !== existing.arrivalAt.getTime();
+    if (updated && timesChanged) {
+      // FLT-05 schedule modification: tell everyone who booked it
+      await this.bookingsService().notifyFlightPassengers(
+        id,
+        'FLIGHT_SCHEDULE_CHANGED',
+        `Schedule change for your flight ${updated.flightNumber} (${updated.departureAirportCode} → ${updated.arrivalAirportCode}): ` +
+          `it now departs ${utc(departure)} and lands ${utc(arrival)} UTC (before: departs ${utc(existing.departureAt)}, lands ${utc(existing.arrivalAt)}).`,
+      );
+    }
+    return updated;
   }
   async cancelFlight(id: string, user: AuthUser) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');
@@ -212,8 +298,14 @@ export class FlightsService {
     if (!flight) throw new NotFoundException('Flight not found');
     await this.flightAccess(flight, user);
     if (flight.status === 'CANCELLED') return flight;
+    if (flight.departureAt.getTime() <= Date.now()) {
+      throw new BadRequestException('This flight has already departed and can no longer be cancelled');
+    }
     flight.status = 'CANCELLED';
-    return flight.save();
+    const saved = await flight.save();
+    // FLT-06: cancel and fully refund every booking on it, and notify the travelers
+    const { bookingsCancelled } = await this.bookingsService().cancelForFlight(id, FlightsService.label(flight));
+    return Object.assign(saved.toObject(), { bookingsCancelled });
   }
   async addCabin(id: string, dto: any, user: AuthUser) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid flight id');

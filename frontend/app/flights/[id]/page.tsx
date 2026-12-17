@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api-error';
 import { getSession } from '@/lib/session';
 import { getAirports } from '@/lib/flights.server';
 import {
-  airlineIdOf, cabinLabel, cityLabel, dateAt, dayShift, duration, money, timeAt, zoneName,
+  airlineIdOf, cabinLabel, describeRefund, cityLabel, dateAt, dayShift, duration, money, timeAt, zoneName,
   type Airline, type Airport, type Flight,
 } from '@/lib/flights';
 import { ErrorState } from '@/components/ErrorState';
@@ -123,14 +123,9 @@ async function FlightDetails({ params }: Props) {
         </div>
         <div className="space-y-1 rounded-md border p-4 text-sm">
           <h2 className="font-semibold">Cancellation</h2>
-          {cancellation.refundable ? (
-            <>
-              <p>Refundable if cancelled at least {cancellation.deadlineHours ?? 0} hours before departure.</p>
-              <p>Cancellation fee: {money(Number(cancellation.fee ?? 0))}</p>
-            </>
-          ) : (
-            <p>Non-refundable: no refund after payment.</p>
-          )}
+          {describeRefund(cancellation).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
         </div>
       </section>
 

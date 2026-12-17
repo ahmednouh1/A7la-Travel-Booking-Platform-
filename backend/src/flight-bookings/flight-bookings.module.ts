@@ -1,3 +1,4 @@
+import { NotificationsModule } from '../notifications/notifications.module';
 import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { FlightsModule } from '../flights/flights.module';
@@ -9,6 +10,7 @@ import { FlightBookingsService } from './flight-bookings.service';
 @Module({
   imports: [
     FlightsModule,
+    NotificationsModule,
     forwardRef(() => PaymentsModule),
     MongooseModule.forFeature([{ name: FlightBooking.name, schema: FlightBookingSchema }]),
   ],
