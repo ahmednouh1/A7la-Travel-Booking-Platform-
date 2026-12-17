@@ -3,6 +3,7 @@ import { ApiCookieAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
+import { ReplyReviewDto } from './dto/reply-review.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AUTH_COOKIE } from '../auth/auth.constants';
 import { CurrentUser } from '../common/current-user.decorator';
@@ -45,6 +46,26 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Delete my review (author or admin) (HTL-23)' })
   remove(@Param('id', ParseMongoIdPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.reviews.remove(id, user);
+  }
+
+  @Post('reviews/:id/reply')
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth(AUTH_COOKIE)
+  @ApiOperation({ summary: "Reply to a review of my hotel, or edit my reply (hotel moderator) (HTL-26, optional)" })
+  reply(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ReplyReviewDto,
+  ) {
+    return this.reviews.reply(id, user, dto);
+  }
+
+  @Delete('reviews/:id/reply')
+  @UseGuards(JwtAuthGuard)
+  @ApiCookieAuth(AUTH_COOKIE)
+  @ApiOperation({ summary: 'Delete the reply to a review (hotel moderator or admin) (HTL-26, optional)' })
+  removeReply(@Param('id', ParseMongoIdPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.reviews.removeReply(id, user);
   }
 
   @Get('hotels/:id/reviews')
