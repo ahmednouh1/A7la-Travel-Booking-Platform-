@@ -91,7 +91,7 @@ export type RoomNight = { _id: string; roomId: string; date: string; status: Nig
 
 // ---------- helpers ----------
 export const money = (value: number) =>
-  new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value);
+  new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value);
 
 /** Stay dates are calendar days, so always format them in UTC (no off-by-one in other time zones). */
 export const shortDate = (value: string) =>

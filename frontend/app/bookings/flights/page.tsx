@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'My flight bookings' };
 
 type Booking = { _id: string; bookingReference: string; status: string; cabin: string; passengerCount: number; agreedPrice: number; createdAt?: string; flightId?: { _id: string; flightNumber: string; departureAirportCode: string; arrivalAirportCode: string; departureAt: string } };
 const dateTime = (value?: string) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Flight details unavailable';
-const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value);
+const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value);
 
 export default async function FlightBookingsPage() {
   await requireUser(['USER']);

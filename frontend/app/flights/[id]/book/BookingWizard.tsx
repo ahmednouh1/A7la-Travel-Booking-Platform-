@@ -15,7 +15,7 @@ type Passenger = { firstName: string; lastName: string; passengerType: 'ADULT' |
 type HoldResponse = { hold: { _id: string }; expiresAt: string; holdDurationMinutes: number };
 type BookingResponse = { booking: { _id: string } };
 const blankPassenger = (): Passenger => ({ firstName: '', lastName: '', passengerType: 'ADULT', dateOfBirth: '', passportNumber: '', checkedBags: 0, cabinBags: 1, extraBaggageKg: 0 });
-const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value);
+const money = (value: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value);
 const dateTime = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
 export function BookingWizard({ flight, cabins }: { flight: Flight; cabins: Cabin[] }) {
