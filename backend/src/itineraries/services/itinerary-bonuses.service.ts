@@ -8,6 +8,7 @@ import { transportCostItineraryMatch } from '../itineraries.helpers';
 import { Itinerary } from '../schemas/itinerary.schema';
 import { TransportCost } from '../schemas/transport-cost.schema';
 import { ItinerariesService } from './itineraries.service';
+import { sameId } from '../../payments/same-id';
 
 @Injectable()
 export class ItineraryBonusesService {
@@ -29,7 +30,7 @@ export class ItineraryBonusesService {
 
       const booking = await HotelBooking.findOne({
         _id: dto.bookingId,
-        userId: user.userId,
+        userId: sameId(user.userId), // saved as text or ObjectId (Mongoose 9 Mixed), match both
         bookingStatus: 'CONFIRMED',
       }).lean();
       if (!booking) throw new NotFoundException('Confirmed hotel booking not found');
@@ -39,7 +40,7 @@ export class ItineraryBonusesService {
 
       const booking = await FlightBooking.findOne({
         _id: dto.bookingId,
-        userId: user.userId,
+        userId: sameId(user.userId), // flight bookings save it as an ObjectId
         status: 'CONFIRMED',
       }).lean();
       if (!booking) throw new NotFoundException('Confirmed flight booking not found');
