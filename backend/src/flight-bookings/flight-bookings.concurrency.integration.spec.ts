@@ -207,6 +207,13 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
       holdExpiresAt: { $lte: new Date() },
     }).lean();
     expect(expiredBeforeRetry).toHaveLength(1);
+    const expiredUsingServiceFilter = await bookings.find({
+      flightId: String(flightId),
+      cabinId: 'EXPIRING-SEAT',
+      status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
+      holdExpiresAt: { $lte: new Date() },
+    }).lean();
+    expect(expiredUsingServiceFilter).toHaveLength(1);
 
     let second: any;
     try {
