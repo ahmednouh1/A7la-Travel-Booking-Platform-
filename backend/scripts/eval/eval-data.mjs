@@ -87,8 +87,8 @@ export function buildData(D, passwordHash, u7Hash) {
     _id: oid(code), name, code: iata, country: 'EG', description: `${name} (evaluation seed ${code})`,
     logoUrl: imgUrl(`${code}-logo`, 'png'),
     baggagePolicy: { freeCheckedBags: 1, checkedBaggageKg: 23, cabinBaggageKg: 7, extraBaggagePrice: 200, maxExtraBagsPerPassenger: 2 },
-    // the app reads refundable/deadlineHours/fee; "tiers" holds the official rule (7d 100%, 3d 50%, 1d 20%)
-    cancellationPolicy: { refundable: true, deadlineHours: 72, fee: 500, tiers },
+    // official refund rule by days before departure (7d 100%, 3d 50%, 1d 20%); the app applies and shows these tiers
+    cancellationPolicy: { refundable: true, tiers },
     isActive: true, createdAt: ago(60 * 24 * 60), updatedAt: ago(60), ...extra,
   });
   const airlines = [
@@ -182,13 +182,16 @@ export function buildData(D, passwordHash, u7Hash) {
   ];
 
   // ---------- hotel bookings ----------
+  // NOTE: hotelbookings.userId, itineraries.owner/originalAuthor are saved as TEXT ids by the app
+  // (the schemas use `Types.ObjectId`, which Mongoose 9 treats as Mixed). The seed must match, or the
+  // traveler's 'My bookings' / 'My itineraries' lists come back empty.
   const priceOf = (rc) => rooms.find((r) => r._id.equals(oid(rc))).pricePerNight;
   const roomNo = (rc) => rooms.find((r) => r._id.equals(oid(rc))).roomNumber;
   const hb = (code, uc, rc, from, to, status, extra = {}) => {
     const nights = to - from;
     const p = priceOf(rc);
     return {
-      _id: oid(code), userId: oid(uc), hotelId: rooms.find((r) => r._id.equals(oid(rc))).hotelId,
+      _id: oid(code), userId: String(oid(uc)), hotelId: rooms.find((r) => r._id.equals(oid(rc))).hotelId,
       rooms: [{ roomId: oid(rc), roomNumber: roomNo(rc), nightlyPrices: Array(nights).fill(p), totalPrice: p * nights }],
       checkIn: day(D, from), checkOut: day(D, to), guests: 2, totalPrice: p * nights,
       bookingStatus: status, paymentStatus: status === 'CONFIRMED' ? 'PAID' : 'PENDING',
@@ -253,7 +256,7 @@ export function buildData(D, passwordHash, u7Hash) {
     _id: oid(`${code}-D${i + 1}`), dayNumber: i + 1, date: day(start, i), city, notes: '', activities: [], budgets: [], ...(fill ? fill(i) : {}),
   }));
   const itin = (code, owner, title, startN, isPublic, days, extra = {}) => ({
-    _id: oid(code), owner: oid(owner), title, country: 'Egypt', startDate: day(D, startN), isPublic, days,
+    _id: oid(code), owner: String(oid(owner)), title, country: 'Egypt', startDate: day(D, startN), isPublic, days,
     clonedFrom: null, originalAuthor: null, bookings: [], createdAt: ago(60 * 24 * 14), updatedAt: ago(60 * 24), __v: 0, ...extra,
   });
   const i1Acts = ['Egyptian Museum visit', 'Khan el-Khalili walk', 'Karnak Temple', 'Valley of the Kings'];
@@ -285,7 +288,7 @@ export function buildData(D, passwordHash, u7Hash) {
     mkDays('I3c', day(D, 30), Array.from({ length: 60 }, (_, i) => (i < 30 ? 'Cairo' : 'Luxor')), (i) => ({
       activities: [act(`I3c-A${i + 1}`, `Day ${i + 1} exploring`, i < 30 ? 'Cairo' : 'Luxor')],
     })),
-    { clonedFrom: oid('I3'), originalAuthor: oid('U1'), createdAt: ago(60 * 24 * 3) }));
+    { clonedFrom: oid('I3'), originalAuthor: String(oid('U1')), createdAt: ago(60 * 24 * 3) }));
   const transportCosts = [
     { _id: oid('TC-I2-1'), itineraryId: oid('I2'), fromCity: 'Cairo', toCity: 'Luxor', mode: 'train', amount: 900, currency: 'EGP', notes: 'Sleeper train' },
     { _id: oid('TC-I2-2'), itineraryId: oid('I2'), fromCity: 'Luxor', toCity: 'Cairo', mode: 'flight', amount: 2500, currency: 'EGP' },
