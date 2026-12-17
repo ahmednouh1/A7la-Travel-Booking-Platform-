@@ -27,6 +27,8 @@ export class FlightPassenger {
   @Prop({ required: true, type: Date }) dateOfBirth: Date;
   @Prop({ required: true, trim: true }) passportNumber: string;
   @Prop({ type: PassengerBaggageSchema, default: {} }) baggage: PassengerBaggage;
+  // FLT-28 (optional): chosen seat, e.g. "12C"
+  @Prop({ type: String, trim: true, uppercase: true }) seat?: string;
 }
 export const FlightPassengerSchema = SchemaFactory.createForClass(FlightPassenger);
 
