@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/**"
       - ".github/workflows/flight-booking-ci.yml"
   workflow_dispatch:
 
@@ -66,6 +67,7 @@ jobs:
       - name: Build backend
         working-directory: backend
         run: npm run build
+
   frontend-flight-booking:
     name: Frontend flight booking typecheck and lint
     runs-on: ubuntu-latest
