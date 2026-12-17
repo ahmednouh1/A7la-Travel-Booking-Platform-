@@ -10,7 +10,8 @@ import {
 const runIntegration = process.env.RUN_FLIGHT_CONCURRENCY_INTEGRATION === 'true';
 const integrationDescribe = runIntegration ? describe : describe.skip;
 
-integrationDescribe('flight booking passport concurrency (MongoDB replica set)', () => {
+integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
+  jest.setTimeout(30000);
   let connection: Connection;
   let service: FlightBookingsService;
   let flights: any;
@@ -23,10 +24,17 @@ integrationDescribe('flight booking passport concurrency (MongoDB replica set)',
     connection = await createConnection(uri).asPromise();
     flights = connection.model(Flight.name, FlightSchema);
     bookings = connection.model(FlightBooking.name, FlightBookingSchema);
+    const airlines = {
+      findById: jest.fn(() => ({
+        select: () => ({
+          session: () => ({ lean: async () => ({ isActive: true }) }),
+        }),
+      })),
+    };
     service = new FlightBookingsService(
       bookings,
       flights,
-      {} as any,
+      airlines as any,
       connection,
       {} as any,
     );
@@ -125,4 +133,39 @@ integrationDescribe('flight booking passport concurrency (MongoDB replica set)',
     expect(persisted.filter((booking: any) => booking.status === FlightBookingStatus.PENDING_PAYMENT)).toHaveLength(1);
     expect(persisted.filter((booking: any) => booking.status === FlightBookingStatus.HELD)).toHaveLength(1);
   });
+
+  it('allows only one simultaneous hold when two users compete for the final seat', async () => {
+    const airlineId = new Types.ObjectId();
+    const flightId = new Types.ObjectId();
+    const departureAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await flights.create({
+      _id: flightId,
+      airlineId,
+      flightNumber: 'A7103',
+      departureAirportCode: 'CAI',
+      arrivalAirportCode: 'LHR',
+      departureAt,
+      arrivalAt: new Date(departureAt.getTime() + 4 * 60 * 60 * 1000),
+      status: 'SCHEDULED',
+      cabins: [{ cabinId: 'LAST-SEAT', cabin: 'ECONOMY', price: 1200, totalSeats: 1, availableSeats: 1 }],
+    });
+
+    const results = await Promise.allSettled([
+      service.createHold(
+        { flightId: String(flightId), cabinId: 'LAST-SEAT', passengerCount: 1 },
+        { userId: String(new Types.ObjectId()) } as any,
+      ),
+      service.createHold(
+        { flightId: String(flightId), cabinId: 'LAST-SEAT', passengerCount: 1 },
+        { userId: String(new Types.ObjectId()) } as any,
+      ),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    const savedFlight = await flights.findById(flightId).lean();
+    expect(savedFlight.cabins[0].availableSeats).toBe(0);
+    expect(await bookings.countDocuments({ flightId, status: FlightBookingStatus.HELD })).toBe(1);
+  });
+
 });
