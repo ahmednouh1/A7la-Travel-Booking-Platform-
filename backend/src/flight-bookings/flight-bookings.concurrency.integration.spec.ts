@@ -195,10 +195,18 @@ integrationDescribe('flight booking concurrency (MongoDB replica set)', () => {
       { flightId: String(flightId), cabinId: 'EXPIRING-SEAT', passengerCount: 1 },
       { userId: String(new Types.ObjectId()) } as any,
     );
-    await bookings.updateOne(
+    const expiryUpdate = await bookings.updateOne(
       { _id: first.hold._id },
       { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
     );
+    expect(expiryUpdate.modifiedCount).toBe(1);
+    const expiredBeforeRetry = await bookings.find({
+      flightId,
+      cabinId: 'EXPIRING-SEAT',
+      status: FlightBookingStatus.HELD,
+      holdExpiresAt: { $lte: new Date() },
+    }).lean();
+    expect(expiredBeforeRetry).toHaveLength(1);
 
     const second = await service.createHold(
       { flightId: String(flightId), cabinId: 'EXPIRING-SEAT', passengerCount: 1 },
