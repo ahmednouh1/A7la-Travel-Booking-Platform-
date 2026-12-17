@@ -14,8 +14,8 @@ import { ErrorState } from '@/components/ErrorState';
  */
 export function ReplyControls({ review }: { review: Review }) {
   const router = useRouter();
-  const existing = review.reply ?? null;
-  const [editing, setEditing] = useState(!existing);
+  const [existing, setExisting] = useState(review.reply ?? null);
+  const [editing, setEditing] = useState(false);
   const [text, setText] = useState(existing?.text ?? '');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,8 @@ export function ReplyControls({ review }: { review: Review }) {
     setBusy(true);
     setError(null);
     try {
-      await apiClient(`/reviews/${review._id}/reply`, { method: 'POST', body: { text: text.trim() } });
+      const saved = await apiClient<Review>(`/reviews/${review._id}/reply`, { method: 'POST', body: { text: text.trim() } });
+      setExisting(saved.reply ?? { text: text.trim(), repliedAt: new Date().toISOString() });
       setEditing(false);
       router.refresh();
     } catch (err) {
@@ -45,8 +46,9 @@ export function ReplyControls({ review }: { review: Review }) {
     try {
       await apiClient(`/reviews/${review._id}/reply`, { method: 'DELETE' });
       setConfirmOpen(false);
+      setExisting(null);
       setText('');
-      setEditing(true);
+      setEditing(false);
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not delete the reply.');
@@ -59,7 +61,11 @@ export function ReplyControls({ review }: { review: Review }) {
   return (
     <div className="mt-3 space-y-2">
       {error && <ErrorState message={error} />}
-      {existing && !editing ? (
+      {!existing && !editing ? (
+        <button type="button" onClick={() => setEditing(true)} className="text-sm font-medium text-blue-700 hover:underline">
+          Reply to this review
+        </button>
+      ) : existing && !editing ? (
         <div className="rounded-md border-l-4 border-blue-500 bg-blue-50 px-3 py-2 text-sm text-gray-800">
           <p className="font-medium text-blue-800">
             Your reply <span className="font-normal text-gray-500">· {formatDate(existing.repliedAt)}</span>
@@ -92,11 +98,9 @@ export function ReplyControls({ review }: { review: Review }) {
             <button type="button" onClick={save} disabled={busy} className="rounded-md bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-50">
               {busy ? 'Saving...' : existing ? 'Save reply' : 'Post reply'}
             </button>
-            {existing && (
-              <button type="button" onClick={() => { setText(existing.text); setEditing(false); }} disabled={busy} className="rounded-md border px-3 py-1 text-sm text-gray-800">
-                Cancel
-              </button>
-            )}
+            <button type="button" onClick={() => { setText(existing?.text ?? ''); setEditing(false); }} disabled={busy} className="rounded-md border px-3 py-1 text-sm text-gray-800">
+              Cancel
+            </button>
           </div>
         </div>
       )}
