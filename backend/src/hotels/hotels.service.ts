@@ -678,9 +678,11 @@ export class HotelsService {
       requiredDates.push(new Date(date));
     }
 
-    // Temporary hold duration: 15 minutes.
+    // Temporary hold duration from the requirements sheet: 10 minutes.
+    const holdMinutes =
+      Number(process.env.HOTEL_HOLD_DURATION_MINUTES ?? 10) || 10;
     const bookingHoldExpiresAt = new Date(
-      Date.now() + 15 * 60 * 1000,
+      Date.now() + holdMinutes * 60 * 1000,
     );
 
     const session = await this.connection.startSession();
