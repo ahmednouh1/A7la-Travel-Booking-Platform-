@@ -7,6 +7,7 @@
 //   node scripts/eval/eval.mjs preslot              -> right before the slot: U4 lock (15 min) + F5 hold (10 min)
 //   node scripts/eval/eval.mjs pay                  -> only the Stripe step (if STRIPE_SECRET_KEY was added after seeding)
 //   node scripts/eval/eval.mjs check                -> prints counts of the seeded records
+//   node scripts/eval/eval.mjs idle <email>         -> S1: makes that user's open sessions 31 minutes idle (log in first)
 //   node scripts/eval/eval.mjs kit 2026-12-16       -> NO database: copies seed images to backend/uploads + writes eval-kit/ (for teammates)
 //
 // Only records that belong to the evaluation seed are deleted (fixed ids, seed emails/users,
@@ -247,7 +248,17 @@ async function preslot() {
     status: 'PENDING_PAYMENT', holdExpiresAt, refundAmount: 0, createdAt: new Date(now), updatedAt: new Date(now),
   });
   log(`  HOLD-F5 (U1 on F5, Pending Payment) expires at ${holdExpiresAt.toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo' })}`);
-  log('  S1 (30-minute inactive session): the backend has no inactivity check yet (see eval-kit/ACCOUNTS.md).');
+  log('  S1 (30-minute inactive session): log in as the S1 user in the browser, then run: node scripts/eval/eval.mjs idle <email>');
+}
+
+// ---------------- S1: inactive session (needs the ACC-06 sessions from PR #92) ----------------
+async function idle(email) {
+  const user = await col('users').findOne({ email: email.toLowerCase() });
+  if (!user) throw new Error(`No user ${email}`);
+  const r = await col('sessions').updateMany({ userId: user._id, revokedAt: null }, { $set: { lastSeenAt: new Date(Date.now() - 31 * 60_000) } });
+  log(r.modifiedCount
+    ? `${email}: ${r.modifiedCount} open session(s) are now 31 minutes idle. The next click in the browser shows "session expired".`
+    : `${email}: no open session. Log in as this user in the browser first, then run this again.`);
 }
 
 // ---------------- accounts list for the evaluator ----------------
@@ -329,12 +340,13 @@ async function check() {
 // ---------------- main ----------------
 async function main() {
   const [cmd, dateArg] = process.argv.slice(2);
-  if (!['seed', 'reset', 'preslot', 'pay', 'check', 'kit'].includes(cmd)) {
-    log('Usage: node scripts/eval/eval.mjs <seed|reset|preslot|pay|check|kit> [YYYY-MM-DD]');
+  if (!['seed', 'reset', 'preslot', 'pay', 'check', 'kit', 'idle'].includes(cmd)) {
+    log('Usage: node scripts/eval/eval.mjs <seed|reset|preslot|pay|check|kit|idle> [YYYY-MM-DD | email]');
     process.exitCode = 1;
     return;
   }
   const D = ['seed', 'reset', 'kit'].includes(cmd) ? parseD(dateArg) : null;
+  if (cmd === 'idle' && !dateArg) throw new Error('Give the email: node scripts/eval/eval.mjs idle eval.u2.second@a7la.test');
   if (cmd === 'kit') {
     await copyImages();
     await writeKit(D);
@@ -356,6 +368,8 @@ async function main() {
     log('\nDone. Right before the slot run: node scripts/eval/eval.mjs preslot');
   } else if (cmd === 'preslot') {
     await preslot();
+  } else if (cmd === 'idle') {
+    await idle(dateArg);
   } else if (cmd === 'pay') {
     await pay();
   } else {
