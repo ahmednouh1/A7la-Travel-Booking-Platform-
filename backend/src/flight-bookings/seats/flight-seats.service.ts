@@ -48,9 +48,15 @@ export class FlightSeatsService {
     const flightSeats = await this.seats
       .find({ flightId: sameId(flight._id) })
       .lean<(FlightSeat & { _id: Types.ObjectId })[]>();
-    const liveBookingIds = await this.confirmedBookingIds(
-      flightSeats.map((s) => s.bookingId),
-    );
+    const liveBookings = await this.bookings
+      .find({
+        _id: { $in: flightSeats.map((s) => s.bookingId) },
+        flightId: sameId(flight._id),
+        status: FlightBookingStatus.CONFIRMED,
+      })
+      .select('_id passengers.seat')
+      .lean<{ _id: Types.ObjectId; passengers: { seat?: string }[] }[]>();
+    const liveById = new Map(liveBookings.map((row) => [String(row._id), row]));
     const statusOf = new Map<
       string,
       { status: SeatStatus; passengerIndex?: number }
@@ -68,8 +74,14 @@ export class FlightSeatsService {
             passengerIndex: s.passengerIndex,
           });
         }
-      } else if (liveBookingIds.has(holder))
-        statusOf.set(s.seat, { status: 'TAKEN' });
+      } else {
+        const owner = liveById.get(holder);
+        // A confirmed booking may still have an obsolete seat record after a partial
+        // failure or a flight change. It owns the seat only while it lists that exact seat.
+        if (owner?.passengers?.[s.passengerIndex]?.seat === s.seat) {
+          statusOf.set(s.seat, { status: 'TAKEN' });
+        }
+      }
     }
 
     const blocked = this.whyLocked(booking, flight);
@@ -154,9 +166,7 @@ export class FlightSeatsService {
           .findOne({ flightId, seat })
           .lean<FlightSeat & { _id: Types.ObjectId }>();
         if (!holder) continue; // released in the meantime: try again
-        const stillHeld = (
-          await this.confirmedBookingIds([holder.bookingId])
-        ).has(String(holder.bookingId));
+        const stillHeld = await this.isHeld(holder);
         if (stillHeld)
           throw new ConflictException(
             `Seat ${seat} is already taken. Please choose another seat.`,
@@ -173,19 +183,14 @@ export class FlightSeatsService {
   /** A seat record is live when its booking is CONFIRMED and still lists that seat. */
   private async isHeld(holder: FlightSeat) {
     const owner = await this.bookings
-      .findOne({ _id: holder.bookingId, status: FlightBookingStatus.CONFIRMED })
+      .findOne({
+        _id: holder.bookingId,
+        flightId: sameId(holder.flightId),
+        status: FlightBookingStatus.CONFIRMED,
+      })
       .select('passengers.seat')
       .lean<{ passengers: { seat?: string }[] }>();
     return owner?.passengers?.[holder.passengerIndex]?.seat === holder.seat;
-  }
-
-  private async confirmedBookingIds(ids: Types.ObjectId[]) {
-    if (ids.length === 0) return new Set<string>();
-    const rows = await this.bookings
-      .find({ _id: { $in: ids }, status: FlightBookingStatus.CONFIRMED })
-      .select('_id')
-      .lean();
-    return new Set(rows.map((r) => String(r._id)));
   }
 
   private whyLocked(booking: FlightBooking, flight: Flight): string | null {
