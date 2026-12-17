@@ -216,7 +216,7 @@ export class FlightBookingsService {
       throw new BadRequestException('Invalid hold id');
     }
     if (!Array.isArray(dto.passengers) || dto.passengers.length < 1 || dto.passengers.length > MAX_FLIGHT_PASSENGERS) {
-      throw new BadRequestException('A flight booking must contain between 1 and ${MAX_FLIGHT_PASSENGERS} passengers');
+      throw new BadRequestException(`A flight booking must contain between 1 and ${MAX_FLIGHT_PASSENGERS} passengers`);
     }
 
     const session = await this.connection.startSession();
