@@ -87,8 +87,8 @@ export function buildData(D, passwordHash, u7Hash) {
     _id: oid(code), name, code: iata, country: 'EG', description: `${name} (evaluation seed ${code})`,
     logoUrl: imgUrl(`${code}-logo`, 'png'),
     baggagePolicy: { freeCheckedBags: 1, checkedBaggageKg: 23, cabinBaggageKg: 7, extraBaggagePrice: 200, maxExtraBagsPerPassenger: 2 },
-    // the app reads refundable/deadlineHours/fee; "tiers" holds the official rule (7d 100%, 3d 50%, 1d 20%)
-    cancellationPolicy: { refundable: true, deadlineHours: 72, fee: 500, tiers },
+    // official refund rule by days before departure (7d 100%, 3d 50%, 1d 20%); the app applies and shows these tiers
+    cancellationPolicy: { refundable: true, tiers },
     isActive: true, createdAt: ago(60 * 24 * 60), updatedAt: ago(60), ...extra,
   });
   const airlines = [
