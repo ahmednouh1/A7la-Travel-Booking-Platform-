@@ -37,6 +37,7 @@ export class AuthService {
       passwordHash,
       firstName: dto.firstName,
       lastName: dto.lastName,
+      termsAcceptedAt: new Date(), // ACC-01: when the user accepted the terms
     });
     return toPublicUser(user);
   }

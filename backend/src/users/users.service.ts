@@ -32,7 +32,8 @@ export class UsersService {
   }
 
   updateProfile(id: string, data: UpdateProfileDto) {
-    return this.userModel.findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true });
+    const update = { ...data, ...(data.phone === '' ? { phone: null } : {}) }; // '' clears the phone
+    return this.userModel.findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true });
   }
 
   /**
