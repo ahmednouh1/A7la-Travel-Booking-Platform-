@@ -8,7 +8,7 @@ import {
 
 import { InjectModel, InjectConnection } from '@nestjs/mongoose';
 import { ModuleRef } from '@nestjs/core';
-import { Connection, Model } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
 
 import { Hotel, HotelDocument, HotelStatus } from './schemas/hotel.schema';
 import { Room, RoomDocument, RoomStatus } from './schemas/room.schema';
@@ -383,20 +383,51 @@ export class HotelsService {
 
     const results = [];
 
+    // Load all rooms and room nights in two queries instead of one query per
+    // room (that made search take ~7 seconds against Atlas). Ids are matched
+    // in both string and ObjectId form because older records use either.
+    const bothForms = (ids: Types.ObjectId[]) =>
+      ids.flatMap((id) => [id, String(id)]);
+
+    const allRooms = hotels.length
+      ? await this.roomModel
+          .find({
+            hotelId: { $in: bothForms(hotels.map((hotel) => hotel._id)) },
+            status: RoomStatus.ACTIVE,
+            capacity: { $gte: query.guests },
+          })
+          .exec()
+      : [];
+
+    const allNights = allRooms.length
+      ? await this.roomNightModel
+          .find({
+            roomId: { $in: bothForms(allRooms.map((room) => room._id)) },
+            date: { $gte: checkIn, $lt: checkOut },
+          })
+          .sort({ date: 1 })
+          .exec()
+      : [];
+
+    const roomsByHotel = new Map<string, RoomDocument[]>();
+    for (const room of allRooms) {
+      const key = String(room.hotelId);
+      roomsByHotel.set(key, [...(roomsByHotel.get(key) ?? []), room]);
+    }
+
+    const nightsByRoom = new Map<string, typeof allNights>();
+    for (const night of allNights) {
+      const key = String(night.roomId);
+      nightsByRoom.set(key, [...(nightsByRoom.get(key) ?? []), night]);
+    }
+
     for (const hotel of hotels) {
-      const rooms = await this.roomModel.find({
-        hotelId: hotel._id,
-        status: RoomStatus.ACTIVE,
-        capacity: { $gte: query.guests },
-      }).exec();
+      const rooms = roomsByHotel.get(String(hotel._id)) ?? [];
 
       const availableRooms = [];
 
       for (const room of rooms) {
-        const roomNights = await this.roomNightModel.find({
-          roomId: room._id,
-          date: { $gte: checkIn, $lt: checkOut },
-        }).sort({ date: 1 }).exec();
+        const roomNights = nightsByRoom.get(String(room._id)) ?? [];
 
         if (
           roomNights.length !== requiredDates.length ||
