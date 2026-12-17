@@ -62,7 +62,7 @@ export class FlightBookingsService {
       await session.withTransaction(async () => {
           const target = await this.flights 
           .findById(dto.flightId)
-          .select('airlineId')
+          .select('airlineId departureAt arrivalAt')
           .session(session)
           .lean();
 
@@ -71,6 +71,7 @@ export class FlightBookingsService {
           'Flight or cabin unavailable, or not enough seats',
         );
       }
+      await this.assertNoOverlappingBooking(user.userId, target, now, session);
 
       const airline = await this.airlines
         .findById(target.airlineId)
@@ -129,6 +130,56 @@ export class FlightBookingsService {
       expiresAt,
       holdDurationMinutes: this.holdDurationMinutes,
     };
+  }
+
+  /**
+   * A traveler cannot be on two flights at the same time: refuse a new hold when they already
+   * have an active booking (CONFIRMED, or HELD / PENDING_PAYMENT whose hold has not expired)
+   * on a flight whose departure-arrival window overlaps this one. This also covers the same flight twice.
+   */
+  private async assertNoOverlappingBooking(
+    userId: string,
+    target: { _id: unknown; departureAt: Date; arrivalAt: Date },
+    now: Date,
+    session: import('mongoose').ClientSession,
+  ) {
+    const active = await this.bookings
+      .find({
+        userId: sameUser(userId),
+        $or: [
+          { status: FlightBookingStatus.CONFIRMED },
+          {
+            status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
+            $or: [{ holdExpiresAt: { $gt: now } }, { holdExpiresAt: null }],
+          },
+        ],
+      })
+      .select('flightId bookingReference')
+      .session(session)
+      .lean();
+    if (!active.length) return;
+
+    const clash = await this.flights
+      .findOne({
+        _id: { $in: active.map((b) => b.flightId) },
+        status: { $ne: 'CANCELLED' },
+        departureAt: { $lt: target.arrivalAt },
+        arrivalAt: { $gt: target.departureAt },
+      })
+      .select('flightNumber departureAirportCode arrivalAirportCode departureAt')
+      .session(session)
+      .lean();
+    if (!clash) return;
+
+    const booking = active.find((b) => String(b.flightId) === String(clash._id));
+    const same = String(clash._id) === String(target._id);
+    throw new ConflictException(
+      same
+        ? `You already have a booking on this flight (${booking?.bookingReference}). Add all passengers to one booking instead.`
+        : `This flight overlaps with your booking ${booking?.bookingReference} on flight ${clash.flightNumber} ` +
+          `(${clash.departureAirportCode} → ${clash.arrivalAirportCode}, departs ${clash.departureAt.toISOString().slice(0, 16).replace('T', ' ')} UTC). ` +
+          'You cannot be on two flights at the same time.',
+    );
   }
 
   async createBooking(dto: CreateFlightBookingDto, user: AuthUser) {
