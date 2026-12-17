@@ -15,6 +15,7 @@ import { MAX_IMAGES_PER_ITEM } from '../uploads/upload.constants';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { SearchPostsDto } from './dto/search-posts.dto';
+import { AttachItineraryDto } from './dto/attach-itinerary.dto';
 import { AuthorInfo, PostWithAuthor, toPostResponse, toPostSummary } from './post.mapper';
 import { Comment, CommentDocument } from './schemas/comment.schema';
 import { Like, LikeDocument } from './schemas/like.schema';
@@ -156,6 +157,35 @@ export class PostsService {
   }
 
   // ---------------------------------------------------------------
+  // BLG-13 (optional): attach one of my PUBLIC itineraries to my post, or detach it (null).
+  // Public only, because the post is public: readers must be able to open the itinerary.
+  // ---------------------------------------------------------------
+  async attachItinerary(id: string, userId: string, dto: AttachItineraryDto) {
+    const post = await this.getOwnPost(id, userId);
+
+    if (dto.itineraryId === null) {
+      post.itineraryId = null;
+    } else {
+      const itinerary = await this.connection
+        .model('Itinerary')
+        .findById(dto.itineraryId)
+        .select('owner isPublic')
+        .lean<{ owner: Types.ObjectId; isPublic: boolean } | null>();
+      if (!itinerary) throw new NotFoundException('Itinerary not found');
+      if (itinerary.owner.toString() !== userId) {
+        throw new ForbiddenException('You can only attach your own itineraries (BLG-13)');
+      }
+      if (!itinerary.isPublic) {
+        throw new BadRequestException('Make the itinerary public first, so readers of the post can open it (BLG-13)');
+      }
+      post.itineraryId = new Types.ObjectId(dto.itineraryId);
+    }
+
+    await post.save();
+    return this.getResponse(id);
+  }
+
+  // ---------------------------------------------------------------
   // BLG-04: author deletes the post with its comments, likes and images
   // ---------------------------------------------------------------
   async remove(id: string, userId: string) {
@@ -286,6 +316,7 @@ export class PostsService {
     return this.postModel
       .findById(id)
       .populate<{ authorId: AuthorInfo }>('authorId', AUTHOR_FIELDS)
+      .populate({ path: 'itineraryId', select: 'title country startDate isPublic days._id' }) // BLG-13
       .lean<PostWithAuthor>();
   }
 
