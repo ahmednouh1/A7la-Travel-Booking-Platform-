@@ -91,6 +91,38 @@ export class FlightBookingsService {
       if (!airline || !airline.isActive) {
         throw new NotFoundException('Active airline not found');
       }
+
+        // Release expired holds for this cabin immediately instead of waiting for the
+        // minute-based cleanup job. Claim each expired booking conditionally so the
+        // scheduled worker and concurrent hold requests cannot release its seats twice.
+        const expiredHolds = await this.bookings
+          .find({
+            flightId: dto.flightId,
+            cabinId: dto.cabinId,
+            status: { $in: [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
+            holdExpiresAt: { $lte: now },
+          })
+          .session(session);
+
+        for (const expiredHold of expiredHolds) {
+          const claimed = await this.bookings.findOneAndUpdate(
+            {
+              _id: expiredHold._id,
+              status: expiredHold.status,
+              holdExpiresAt: { $lte: now },
+            },
+            { $set: { status: FlightBookingStatus.EXPIRED } },
+            { new: true, session },
+          );
+          if (claimed) {
+            await this.flights.updateOne(
+              { _id: dto.flightId, 'cabins.cabinId': dto.cabinId },
+              { $inc: { 'cabins.$.availableSeats': claimed.passengerCount } },
+              { session },
+            );
+          }
+        }
+
         const flight = await this.flights.findOneAndUpdate(
           {
             _id: dto.flightId,
