@@ -17,6 +17,7 @@ import { BookingType } from './booking-type.enum';
 import { CreatePaymentDto, TestCard } from './dto/create-payment.dto';
 import { PoliciesService } from './policies.service';
 import { RefundsService } from './refunds.service';
+import { sameId } from './same-id';
 import { Payment, PaymentDocument, PaymentStatus } from './schemas/payment.schema';
 import { PLATFORM_CURRENCY, StripeService } from './stripe.service';
 
@@ -54,7 +55,7 @@ export class PaymentsService {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('Invalid payment id');
     }
-    const payment = await this.paymentModel.findOne({ _id: id, userId }).exec();
+    const payment = await this.paymentModel.findOne({ _id: id, userId: sameId(userId) }).exec();
     if (!payment) {
       throw new NotFoundException('Payment not found');
     }
@@ -102,8 +103,8 @@ export class PaymentsService {
     const existing = await this.paymentModel
       .findOne({
         bookingType: dto.bookingType,
-        bookingId: dto.bookingId,
-        userId,
+        bookingId: sameId(dto.bookingId),
+        userId: sameId(userId),
         status: { $in: [PaymentStatus.PENDING, PaymentStatus.FAILED] },
       })
       .exec();
