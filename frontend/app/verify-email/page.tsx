@@ -5,6 +5,7 @@ import { apiPublicServer } from "@/lib/api.server";
 import { ApiError } from "@/lib/api-error";
 import { Loading } from "@/components/Loading";
 import { ErrorState } from "@/components/ErrorState";
+import { RefreshSession } from "./RefreshSession";
 
 export const metadata: Metadata = { title: "Verify email" };
 
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Verify email" };
 export default function VerifyEmailPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; status?: string }>;
 }) {
   return (
     <div className="mx-auto mt-10 max-w-md space-y-6">
@@ -27,28 +28,40 @@ export default function VerifyEmailPage({
 async function VerifyResult({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; status?: string }>;
 }) {
-  const { token = "" } = await searchParams;
-  let result: { ok: true; message: string } | { ok: false; message: string };
-  try {
-    const res = await apiPublicServer<{ message: string }>(
-      `/auth/verify-email?token=${encodeURIComponent(token)}`,
-    );
-    result = { ok: true, message: res.message };
-  } catch (error) {
+  const { token = "", status } = await searchParams;
+  let result:
+    | { ok: true; message: string; reload: boolean }
+    | { ok: false; message: string };
+  if (status === "verified") {
+    // reached after the reload below: the link was used, just show the result
     result = {
-      ok: false,
-      message:
-        error instanceof ApiError
-          ? error.message
-          : "Could not verify your email. Please try again.",
+      ok: true,
+      message: "Your email address is verified.",
+      reload: false,
     };
+  } else {
+    try {
+      const res = await apiPublicServer<{ message: string }>(
+        `/auth/verify-email?token=${encodeURIComponent(token)}`,
+      );
+      result = { ok: true, message: res.message, reload: true };
+    } catch (error) {
+      result = {
+        ok: false,
+        message:
+          error instanceof ApiError
+            ? error.message
+            : "Could not verify your email. Please try again.",
+      };
+    }
   }
 
   if (result.ok) {
     return (
       <div className="space-y-4">
+        {result.reload && <RefreshSession />}
         <p
           role="status"
           className="rounded-md border border-green-300 bg-green-50 p-4 text-sm text-green-800"
