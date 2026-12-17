@@ -32,8 +32,9 @@ export function LoginForm() {
     setServerError(null);
     try {
       // The backend sets the httpOnly cookie; we never touch the token in JavaScript.
-      const user = await apiClient<{ role: string }>('/auth/login', { method: 'POST', body: values });
-      router.push(next ?? homeFor(user.role));
+      const user = await apiClient<{ role: string; mustChangePassword?: boolean }>('/auth/login', { method: 'POST', body: values });
+      // ACC-07a / ACC-13: a temporary password must be changed before anything else
+      router.push(user.mustChangePassword ? '/profile/password' : next ?? homeFor(user.role));
       router.refresh(); // re-render server components so the navbar shows the user
     } catch (error) {
       // 401 wrong email/password, 403 suspended / locked after 5 failed attempts (message comes from the backend)

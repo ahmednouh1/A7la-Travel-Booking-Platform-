@@ -36,6 +36,11 @@ export class User {
   @Prop({ type: Date, default: null })
   lockedUntil: Date | null;
 
+  // ACC-07a / ACC-13: set by an admin password reset or a new moderator account;
+  // the user must choose their own password before using anything else
+  @Prop({ default: false })
+  mustChangePassword: boolean;
+
   // only for AIRLINE_MOD / HOTEL_MOD: their airline or hotel id
   @Prop({ type: Types.ObjectId, default: null })
   assignedProviderId: Types.ObjectId | null;

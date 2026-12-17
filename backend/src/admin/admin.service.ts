@@ -200,6 +200,7 @@ export class AdminService {
         role: dto.role,
         status: UserStatus.ACTIVE,
         assignedProviderId: providerId,
+        mustChangePassword: true, // ACC-13: the moderator picks their own password at first login
       });
     } catch (err: unknown) {
       if (isDuplicateKeyError(err)) {

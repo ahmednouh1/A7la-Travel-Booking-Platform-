@@ -9,5 +9,6 @@ export function toPublicUser(user: UserDocument) {
     lastName: user.lastName,
     role: user.role,
     status: user.status,
+    mustChangePassword: Boolean(user.mustChangePassword),
   };
 }
