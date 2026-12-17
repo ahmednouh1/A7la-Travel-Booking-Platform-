@@ -76,7 +76,7 @@ describe('FlightSeatsService (FLT-28)', () => {
       find: jest.fn(() => lean(opts.flightSeats ?? [])),
       findOne: jest.fn(() =>
         lean(
-          opts.holder ? { _id: new Types.ObjectId(), ...opts.holder } : null,
+          opts.holder ? { _id: new Types.ObjectId(), flightId, ...opts.holder } : null,
         ),
       ),
       deleteOne: jest.fn(),
