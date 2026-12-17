@@ -110,6 +110,6 @@ export class FlightsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN, Role.AIRLINE_MOD)
   updateCancellation(@Param('id') id: string, @Body() policy: Record<string, unknown>, @CurrentUser() user: AuthUser) {
-    return this.service.updateAirline(id, { cancellationPolicy: policy }, user);
+    return this.service.updateCancellationPolicy(id, policy, user);
   }
 }

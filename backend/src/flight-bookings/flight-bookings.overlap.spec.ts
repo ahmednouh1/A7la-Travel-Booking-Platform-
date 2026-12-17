@@ -3,67 +3,68 @@ import { Types } from 'mongoose';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingStatus } from './schemas/flight-booking.schema';
 
-/** A traveler cannot hold/book two flights whose times overlap. */
-describe('FlightBookingsService overlapping flights', () => {
-  const userId = '64f000000000000000000001';
+/** One person (passport) cannot be on two flights whose times overlap or are < 1 hour apart. */
+describe('FlightBookingsService passenger already flying', () => {
   const now = new Date('2026-12-19T08:00:00Z');
-  const target = { _id: new Types.ObjectId(), departureAt: new Date('2026-12-24T10:00:00Z'), arrivalAt: new Date('2026-12-24T11:30:00Z') };
-  const chain = (value: unknown) => ({ select: () => ({ session: () => ({ lean: jest.fn().mockResolvedValue(value) }) }) });
+  const holdId = new Types.ObjectId();
+  // Cairo -> Frankfurt 08:00-12:00 UTC
+  const target = { _id: new Types.ObjectId(), departureAt: new Date('2026-12-24T08:00:00Z'), arrivalAt: new Date('2026-12-24T12:00:00Z') };
+  const lean = (value: unknown) => ({ select: () => ({ lean: jest.fn().mockResolvedValue(value) }) });
+  const person = { firstName: 'Kero', lastName: 'Bassem', passportNumber: 'A1234567' };
 
-  function setup(active: unknown[], clash: unknown) {
-    const bookings = { find: jest.fn().mockReturnValue(chain(active)) };
-    const flights = { findOne: jest.fn().mockReturnValue(chain(clash)) };
+  function setup(nearby: unknown[], clash: unknown) {
+    const flights = { find: jest.fn().mockReturnValue(lean(nearby)) };
+    const bookings = { findOne: jest.fn().mockReturnValue(lean(clash)) };
     const service = new FlightBookingsService(bookings as any, flights as any, {} as any, {} as any, {} as any);
-    const check = (service as any).assertNoOverlappingBooking.bind(service);
-    return { check, bookings, flights };
+    const check = (service as any).assertPassengersFree.bind(service);
+    return { check, flights, bookings };
   }
-
-  it('allows the hold when the traveler has no active bookings', async () => {
-    const { check, flights } = setup([], null);
-    await expect(check(userId, target, now, {})).resolves.toBeUndefined();
-    expect(flights.findOne).not.toHaveBeenCalled();
+  const flight = (from: string, to: string, dep: string, arr: string, id = new Types.ObjectId()) => ({
+    _id: id, flightNumber: 'NW200', departureAirportCode: from, arrivalAirportCode: to,
+    departureAt: new Date(dep), arrivalAt: new Date(arr),
   });
 
-  it('refuses a flight that overlaps an active booking (409)', async () => {
-    const other = new Types.ObjectId();
-    const { check, bookings, flights } = setup(
-      [{ flightId: other, bookingReference: 'A7F-ABC' }],
-      { _id: other, flightNumber: 'NW101', departureAirportCode: 'CAI', arrivalAirportCode: 'LXR', departureAt: new Date('2026-12-24T10:30:00Z'), arrivalAt: new Date('2026-12-24T11:35:00Z') },
-    );
-    await expect(check(userId, target, now, {})).rejects.toThrow(ConflictException);
-    await expect(check(userId, target, now, {})).rejects.toThrow(/overlaps with your booking A7F-ABC on flight NW101/);
-    // overlap = other departs before this one lands AND lands after this one departs
-    const filter = flights.findOne.mock.calls[0][0];
-    // ... with a 1-hour minimum connection on both sides
-    expect(filter.departureAt).toEqual({ $lt: new Date(target.arrivalAt.getTime() + 3_600_000) });
-    expect(filter.arrivalAt).toEqual({ $gt: new Date(target.departureAt.getTime() - 3_600_000) });
-    // only CONFIRMED, or holds that have not expired, count
-    const activeFilter = bookings.find.mock.calls[0][0];
-    expect(activeFilter.$or[0]).toEqual({ status: FlightBookingStatus.CONFIRMED });
-    expect(activeFilter.$or[1].status.$in).toEqual([FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT]);
+  it('allows the passenger when no flight is near this time', async () => {
+    const { check, bookings } = setup([], null);
+    await expect(check(['A1234567'], target, holdId, now)).resolves.toBeUndefined();
+    expect(bookings.findOne).not.toHaveBeenCalled();
   });
 
-  it('refuses the same flight twice with a clear message', async () => {
-    const { check } = setup(
-      [{ flightId: target._id, bookingReference: 'A7F-SAME' }],
-      { _id: target._id, flightNumber: 'NW101', departureAirportCode: 'CAI', arrivalAirportCode: 'LXR', departureAt: target.departureAt },
-    );
-    await expect(check(userId, target, now, {})).rejects.toThrow(/already have a booking on this flight \(A7F-SAME\)/);
+  it('refuses a passport already on a flight in the air at the same time (09:00 departure while flying 08:00-12:00)', async () => {
+    const other = flight('CAI', 'LXR', '2026-12-24T09:00:00Z', '2026-12-24T10:05:00Z');
+    const { check, flights, bookings } = setup([other], { flightId: other._id, passengers: [person] });
+    await expect(check(['A1234567'], target, holdId, now)).rejects.toThrow(ConflictException);
+    await expect(check(['A1234567'], target, holdId, now)).rejects.toThrow(/Kero Bassem \(passport A1234567\).*same time/);
+    // nearby = departs before this lands + 1h, lands after this departs - 1h
+    const f = flights.find.mock.calls[0][0];
+    expect(f.departureAt).toEqual({ $lt: new Date('2026-12-24T13:00:00Z') });
+    expect(f.arrivalAt).toEqual({ $gt: new Date('2026-12-24T07:00:00Z') });
+    // only this passport, other bookings, CONFIRMED or unexpired PENDING_PAYMENT, by any account
+    const b = bookings.findOne.mock.calls[0][0];
+    expect(b['passengers.passportNumber']).toEqual({ $in: ['A1234567'] });
+    expect(b._id).toEqual({ $ne: holdId });
+    expect(b.userId).toBeUndefined();
+    expect(b.$or).toEqual([
+      { status: FlightBookingStatus.CONFIRMED },
+      { status: FlightBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $gt: now } },
+    ]);
   });
 
-  it('refuses a flight that leaves less than 1 hour after another one lands', async () => {
-    const other = new Types.ObjectId();
-    // other lands 11:00, this one departs 11:30 (same day, 30 minutes later)
-    const later = { ...target, departureAt: new Date('2026-12-24T11:30:00Z'), arrivalAt: new Date('2026-12-24T13:00:00Z') };
-    const { check } = setup(
-      [{ flightId: other, bookingReference: 'A7F-GAP' }],
-      { _id: other, flightNumber: 'NW200', departureAirportCode: 'CAI', arrivalAirportCode: 'FRA', departureAt: new Date('2026-12-24T07:00:00Z'), arrivalAt: new Date('2026-12-24T11:00:00Z') },
-    );
-    await expect(check(userId, later, now, {})).rejects.toThrow(/less than 60 minutes from your booking A7F-GAP/);
+  it('refuses a flight leaving less than 1 hour after the passenger lands', async () => {
+    const other = flight('ALX', 'CAI', '2026-12-24T06:00:00Z', '2026-12-24T07:30:00Z');
+    const { check } = setup([other], { flightId: other._id, passengers: [person] });
+    await expect(check(['A1234567'], target, holdId, now)).rejects.toThrow(/less than 60 minutes/);
   });
 
-  it('allows the hold when active bookings do not overlap in time', async () => {
-    const { check } = setup([{ flightId: new Types.ObjectId(), bookingReference: 'A7F-LATER' }], null);
-    await expect(check(userId, target, now, {})).resolves.toBeUndefined();
+  it('refuses the same person on the same flight twice', async () => {
+    const same = flight('CAI', 'FRA', '2026-12-24T08:00:00Z', '2026-12-24T12:00:00Z', target._id);
+    const { check } = setup([same], { flightId: same._id, passengers: [person] });
+    await expect(check(['A1234567'], target, holdId, now)).rejects.toThrow(/already booked on this flight/);
+  });
+
+  it('allows other people (e.g. a family member) on a flight at the same time', async () => {
+    const other = flight('CAI', 'LXR', '2026-12-24T09:00:00Z', '2026-12-24T10:05:00Z');
+    const { check } = setup([other], null); // nobody with this passport there
+    await expect(check(['B7654321'], target, holdId, now)).resolves.toBeUndefined();
   });
 });
