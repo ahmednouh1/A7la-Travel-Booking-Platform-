@@ -269,6 +269,8 @@ export class FlightBookingsService {
       ticketType: 'E-TICKET',
       bookingReference: booking.bookingReference,
       passengerNames: booking.passengers.map((p) => `${p.firstName} ${p.lastName}`),
+      // FLT-28 (optional): the chosen seat of each passenger, or null
+      passengerSeats: booking.passengers.map((p) => ({ name: `${p.firstName} ${p.lastName}`, seat: p.seat ?? null })),
       cabin: booking.cabin,
       passengerCount: booking.passengerCount,
       agreedPrice: booking.agreedPrice,
