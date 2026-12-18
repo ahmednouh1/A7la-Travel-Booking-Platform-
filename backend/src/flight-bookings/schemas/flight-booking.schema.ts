@@ -80,4 +80,6 @@ export class FlightBooking {
 export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);
 FlightBookingSchema.index({ userId: 1, createdAt: -1 });
 FlightBookingSchema.index({ status: 1, holdExpiresAt: 1 });
+FlightBookingSchema.index({ flightId: 1, cabinId: 1, status: 1, holdExpiresAt: 1 });
+FlightBookingSchema.index({ flightId: 1, status: 1, 'passengers.passportNumber': 1, holdExpiresAt: 1 });
 FlightBookingSchema.index({ 'pendingChange.expiresAt': 1 }, { sparse: true }); // FLT-27 expiry job

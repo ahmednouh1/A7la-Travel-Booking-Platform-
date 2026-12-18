@@ -23,6 +23,8 @@ export class Flight {
   @Prop({ required: true, type: Date, index: true }) arrivalAt: Date;
   @Prop({ type: [CabinInventorySchema], default: [] }) cabins: CabinInventory[];
   @Prop({ type: String, enum: ['SCHEDULED', 'DELAYED', 'CANCELLED'], default: 'SCHEDULED', index: true }) status: string;
+  // Internal write-conflict counter used to serialize overlapping passport reservation checks.
+  @Prop({ type: Number, default: 0, select: false }) passportReservationVersion?: number;
   @Prop({ trim: true }) aircraft?: string;
 }
 export const FlightSchema = SchemaFactory.createForClass(Flight);
