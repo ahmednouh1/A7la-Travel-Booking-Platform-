@@ -5,12 +5,12 @@ import { Suspense } from 'react';
 import { requireUser } from '@/lib/auth';
 import { apiServer } from '@/lib/api.server';
 import { ApiError } from '@/lib/api-error';
-import type { Day, Itinerary } from '@/lib/itinerary-types';
+import type { Itinerary } from '@/lib/itinerary-types';
 import { Loading } from '@/components/Loading';
 import { ErrorState } from '@/components/ErrorState';
 import { EmptyState } from '@/components/EmptyState';
 import { DownloadItineraryPdf } from './DownloadItineraryPdf';
-import { ActivityImageGallery } from '../ActivityImageGallery';
+import { DayTimeline } from '@/components/itineraries/DayTimeline';
 
 export const metadata: Metadata = { title: 'Itinerary' };
 
@@ -40,20 +40,24 @@ async function ItineraryContent({ params }: { params: Promise<{ id: string }> })
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">{trip.title}</h1>
-          <p className="text-sm text-gray-500">
-            {trip.country} - starts {formatDate(trip.startDate)} - {trip.isPublic ? 'Public' : 'Private'}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/itineraries" className="rounded-md border px-4 py-2 text-sm hover:bg-gray-100 hover:text-black">
-            Back
-          </Link>
-          <div className="flex flex-wrap gap-2">
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#081230] via-[#14307a] to-[#0e7a6f] p-7 text-white shadow-lg sm:p-9">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-amber-300/20 blur-2xl" aria-hidden="true" />
+        <Link href="/itineraries" className="relative text-sm font-medium text-blue-100 hover:text-white hover:underline">
+          ← My itineraries
+        </Link>
+        <div className="relative mt-3 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Itinerary · {trip.country}</p>
+            <h1 className="mt-1 text-3xl font-extrabold tracking-tight sm:text-4xl">{trip.title}</h1>
+            <ul className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
+              <li className="rounded-full bg-white/15 px-3 py-1 backdrop-blur">📅 Starts {formatDate(trip.startDate)}</li>
+              <li className="rounded-full bg-white/15 px-3 py-1 backdrop-blur">🗓️ {trip.days.length} day{trip.days.length === 1 ? '' : 's'}</li>
+              <li className="rounded-full bg-white/15 px-3 py-1 backdrop-blur">{trip.isPublic ? '🌍 Public' : '🔒 Private'}</li>
+            </ul>
+          </div>
+          <div className="flex flex-wrap gap-2 [&_button]:border-white/30 [&_button]:bg-white/10 [&_button]:text-white [&_button:hover]:bg-white/20">
             <DownloadItineraryPdf itineraryId={trip._id} title={trip.title} />
-            <Link href={`/itineraries/${trip._id}/edit`} className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white">
+            <Link href={`/itineraries/${trip._id}/edit`} className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold text-gray-950 shadow-sm hover:bg-amber-300">
               Edit itinerary
             </Link>
           </div>
@@ -63,59 +67,8 @@ async function ItineraryContent({ params }: { params: Promise<{ id: string }> })
       {trip.days.length === 0 ? (
         <EmptyState title="No days yet" hint="Open the editor to add your first day." />
       ) : (
-        <ol className="space-y-4">
-          {trip.days.map((day) => (
-            <DayCard key={day._id} day={day} />
-          ))}
-        </ol>
+        <DayTimeline days={trip.days} costsTitle="Budget" />
       )}
     </div>
-  );
-}
-
-function DayCard({ day }: { day: Day }) {
-  return (
-    <li className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-      <div>
-        <h2 className="font-semibold">
-          Day {day.dayNumber}: {day.city}
-        </h2>
-        <p className="text-sm text-gray-500">{formatDate(day.date)}</p>
-        {day.notes && <p className="mt-1 text-sm">{day.notes}</p>}
-      </div>
-
-      <div>
-        <h3 className="text-sm font-medium">Activities</h3>
-        {day.activities.length === 0 ? (
-          <p className="text-sm text-gray-500">None yet.</p>
-        ) : (
-          <ul className="list-disc pl-5 text-sm">
-            {day.activities.map((activity) => (
-              <li key={activity._id} className="space-y-2 py-1">
-                <p>
-                  {activity.startTime && `${activity.startTime} `}
-                  {activity.title}
-                  {activity.location && ` (${activity.location})`}
-                </p>
-                <ActivityImageGallery activityTitle={activity.title} images={activity.images} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {day.budgets.length > 0 && (
-        <div>
-          <h3 className="text-sm font-medium">Budget</h3>
-          <ul className="text-sm text-gray-600">
-            {day.budgets.map((entry) => (
-              <li key={entry._id}>
-                {entry.category.replace('_', ' ')}: {entry.amount} {entry.currency}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </li>
   );
 }
