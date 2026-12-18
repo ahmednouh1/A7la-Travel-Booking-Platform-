@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -12,6 +12,7 @@ import { homeFor, safeNext } from '@/lib/roles';
 import { emailSchema } from '@/lib/validation';
 import { ErrorState } from '@/components/ErrorState';
 import { FormField, inputClass, primaryButtonClass } from '@/components/FormField';
+import { fullPageLoad } from '@/lib/full-page-load';
 
 const schema = z.object({
   email: emailSchema,
@@ -20,7 +21,6 @@ const schema = z.object({
 type LoginValues = z.infer<typeof schema>;
 
 export function LoginForm() {
-  const router = useRouter();
   const next = safeNext(useSearchParams().get('next'));
   const [serverError, setServerError] = useState<string | null>(null);
   const {
@@ -35,8 +35,8 @@ export function LoginForm() {
       // The backend sets the httpOnly cookie; we never touch the token in JavaScript.
       const user = await apiClient<{ role: string; mustChangePassword?: boolean }>('/auth/login', { method: 'POST', body: values });
       // ACC-07a / ACC-13: a temporary password must be changed before anything else
-      router.push(user.mustChangePassword ? '/profile/password' : next ?? homeFor(user.role));
-      router.refresh(); // re-render server components so the navbar shows the user
+      // Full page load, not router.push: the browser's page cache may still hold redirects to /login from before login.
+      fullPageLoad(user.mustChangePassword ? '/profile/password' : next ?? homeFor(user.role));
     } catch (error) {
       // 401 wrong email/password, 403 suspended / locked after 5 failed attempts (message comes from the backend)
       setServerError(error instanceof ApiError ? error.message : 'Cannot reach the server. Is the backend running?');

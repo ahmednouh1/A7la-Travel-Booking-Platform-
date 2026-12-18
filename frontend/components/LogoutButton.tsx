@@ -1,11 +1,10 @@
 ﻿'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiClient } from '@/lib/api.client';
+import { fullPageLoad } from '@/lib/full-page-load';
 
 export function LogoutButton() {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   async function logout() {
@@ -13,8 +12,7 @@ export function LogoutButton() {
     try {
       await apiClient('/auth/logout', { method: 'POST' });
     } finally {
-      router.push('/login');
-      router.refresh(); // re-runs server components so the navbar updates
+      fullPageLoad('/login'); // full page load clears pages cached while logged in
     }
   }
 

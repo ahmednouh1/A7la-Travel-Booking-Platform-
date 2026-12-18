@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -11,6 +10,7 @@ import { ApiError } from '@/lib/api-error';
 import { emailSchema, nameSchema, passwordSchema } from '@/lib/validation';
 import { ErrorState } from '@/components/ErrorState';
 import { FormField, inputClass, primaryButtonClass } from '@/components/FormField';
+import { fullPageLoad } from '@/lib/full-page-load';
 
 const schema = z
   .object({
@@ -25,7 +25,6 @@ const schema = z
 type RegisterValues = z.infer<typeof schema>;
 
 export function RegisterForm() {
-  const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
   const {
     register,
@@ -40,8 +39,7 @@ export function RegisterForm() {
       await apiClient('/auth/register', { method: 'POST', body: values });
       // Registration does not log in, so we log in right away with the same credentials.
       await apiClient('/auth/login', { method: 'POST', body: { email: values.email, password: values.password } });
-      router.push('/');
-      router.refresh();
+      fullPageLoad('/'); // full page load so cached guest redirects are dropped
     } catch (error) {
       // e.g. 409 "Email is already registered"
       setServerError(error instanceof ApiError ? error.message : 'Cannot reach the server. Is the backend running?');

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -11,6 +10,7 @@ import { passwordSchema } from '@/lib/validation';
 import { ErrorState } from '@/components/ErrorState';
 import { FormField, inputClass, primaryButtonClass } from '@/components/FormField';
 import { homeFor } from '@/lib/roles';
+import { fullPageLoad } from '@/lib/full-page-load';
 
 const schema = z
   .object({
@@ -25,7 +25,6 @@ type PasswordValues = z.infer<typeof schema>;
 export function ChangePasswordForm() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  const router = useRouter();
   // ACC-07a / ACC-13: after an admin reset (or a new moderator account) the password is temporary
   const [required, setRequired] = useState<{ role: string } | null>(null);
   useEffect(() => {
@@ -48,8 +47,7 @@ export function ChangePasswordForm() {
       reset();
       setDone(true);
       if (required) {
-        router.push(homeFor(required.role)); // everything else is unlocked now
-        router.refresh();
+        fullPageLoad(homeFor(required.role)); // everything else is unlocked now (full load drops cached redirects)
       }
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : 'Could not change the password.');
