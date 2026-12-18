@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
-import { ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsMongoId, IsString, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsMongoId, IsString, Min, ValidateNested } from 'class-validator';
+import { MAX_FLIGHT_PASSENGERS } from './create-flight-hold.dto';
 
 export class PassengerBaggageDto {
   @ApiProperty({ example: 1, minimum: 0, required: false })
@@ -33,8 +34,8 @@ export class CreateFlightBookingDto {
   @IsMongoId()
   holdId: string;
 
-  @ApiProperty({ type: [FlightPassengerDto] })
-  @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true })
+  @ApiProperty({ type: [FlightPassengerDto], maxItems: MAX_FLIGHT_PASSENGERS })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_FLIGHT_PASSENGERS) @ValidateNested({ each: true })
   @Type(() => FlightPassengerDto)
   passengers: FlightPassengerDto[];
 }

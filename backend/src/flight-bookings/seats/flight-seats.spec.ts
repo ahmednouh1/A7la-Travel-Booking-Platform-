@@ -46,6 +46,7 @@ describe('FlightSeatsService (FLT-28)', () => {
     /** existing seat records on the flight (for the seat map) */
     flightSeats?: Holder[];
     confirmedIds?: Types.ObjectId[];
+    staleBookingIds?: Types.ObjectId[];
   };
 
   function setup(opts: Opts = {}) {
@@ -69,36 +70,53 @@ describe('FlightSeatsService (FLT-28)', () => {
       departureAt: opts.departureAt ?? new Date(Date.now() + 86_400_000),
       cabins,
     };
-    const lean = (value: unknown) => ({ lean: () => Promise.resolve(value) });
+    const query = (value: unknown) => ({
+      session: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      lean: jest.fn().mockResolvedValue(value),
+    });
     const seats = {
-      create: jest.fn(),
-      find: jest.fn(() => lean(opts.flightSeats ?? [])),
+      create: jest.fn().mockResolvedValue([]),
+      find: jest.fn(() => query(opts.flightSeats ?? [])),
       findOne: jest.fn(() =>
-        lean(
-          opts.holder ? { _id: new Types.ObjectId(), ...opts.holder } : null,
+        query(
+          opts.holder ? { _id: new Types.ObjectId(), flightId, ...opts.holder } : null,
         ),
       ),
-      deleteOne: jest.fn(),
-      deleteMany: jest.fn(),
+      deleteOne: jest.fn().mockResolvedValue({ deletedCount: 1 }),
+      deleteMany: jest.fn().mockResolvedValue({ deletedCount: 0 }),
     };
     const bookings = {
       findOne: jest.fn((filter: Record<string, unknown>) =>
-        filter.userId
-          ? lean(booking)
-          : { select: () => lean(opts.holderBooking ?? null) },
+        filter.userId ? query(booking) : query(opts.holderBooking ?? null),
       ),
-      find: jest.fn(() => ({
-        select: () => lean((opts.confirmedIds ?? []).map((_id) => ({ _id }))),
-      })),
-      updateOne: jest.fn(),
+      find: jest.fn(() =>
+        query(
+          (opts.confirmedIds ?? []).map((_id) => ({
+            _id,
+            passengers: opts.staleBookingIds?.some((staleId) => String(staleId) === String(_id))
+              ? []
+              : (opts.flightSeats ?? [])
+                  .filter((seat) => String(seat.bookingId) === String(_id))
+                  .map((seat) => ({ seat: seat.seat })),
+          })),
+        ),
+      ),
+      updateOne: jest.fn().mockResolvedValue({ matchedCount: 1 }),
     };
-    const flights = { findOne: jest.fn(() => lean(flight)) };
+    const flights = { findOne: jest.fn(() => query(flight)) };
+    const session = {
+      withTransaction: jest.fn(async (callback: () => Promise<void>) => callback()),
+      endSession: jest.fn().mockResolvedValue(undefined),
+    };
+    const connection = { startSession: jest.fn().mockResolvedValue(session) };
     const service = new FlightSeatsService(
       seats as any,
       bookings as any,
       flights as any,
+      connection as any,
     );
-    return { service, seats, bookings };
+    return { service, seats, bookings, session };
   }
   const choose = (o: Opts, passengerIndex: number, seat: string) =>
     setup(o).service.chooseSeat(bookingId.toString(), userId, {
@@ -113,16 +131,26 @@ describe('FlightSeatsService (FLT-28)', () => {
       seat: '3C',
     });
     expect(seats.create).toHaveBeenCalledWith(
-      expect.objectContaining({ seat: '3C', passengerIndex: 0 }),
+      [expect.objectContaining({ seat: '3C', passengerIndex: 0 })],
+      { session: expect.any(Object) },
     );
-    expect(seats.deleteMany).toHaveBeenCalledWith({
-      bookingId,
-      passengerIndex: 0,
-      seat: { $ne: '3C' },
-    });
+    expect(seats.deleteMany).toHaveBeenCalledWith(
+      {
+        bookingId,
+        passengerIndex: 0,
+        seat: { $ne: '3C' },
+      },
+      { session: expect.any(Object) },
+    );
     expect(bookings.updateOne).toHaveBeenCalledWith(
-      { _id: bookingId },
+      {
+        _id: bookingId,
+        userId: { $in: [userId, new Types.ObjectId(userId)] },
+        flightId: { $in: [flightId, String(flightId)] },
+        status: FlightBookingStatus.CONFIRMED,
+      },
       { $set: { 'passengers.0.seat': '3C' } },
+      { session: expect.any(Object) },
     );
   });
 
@@ -165,15 +193,29 @@ describe('FlightSeatsService (FLT-28)', () => {
   it('takes over a seat left by a cancelled booking', async () => {
     const holder = { bookingId: otherBookingId, passengerIndex: 0, seat: '3C' };
     const { service, seats } = setup({ holder, holderBooking: null });
-    seats.create
-      .mockRejectedValueOnce({ code: 11000 })
-      .mockResolvedValueOnce(undefined);
+    seats.create.mockResolvedValueOnce([]);
     await service.chooseSeat(bookingId.toString(), userId, {
       passengerIndex: 0,
       seat: '3C',
     });
     expect(seats.deleteOne).toHaveBeenCalled();
-    expect(seats.create).toHaveBeenCalledTimes(2);
+    expect(seats.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes over a stale seat record even if its booking is still confirmed', async () => {
+    const holder = { bookingId: otherBookingId, passengerIndex: 0, seat: '3C' };
+    const { service, seats } = setup({
+      holder,
+      holderBooking: { passengers: [{}] },
+      confirmedIds: [otherBookingId],
+    });
+    seats.create.mockResolvedValueOnce([]);
+    await service.chooseSeat(bookingId.toString(), userId, {
+      passengerIndex: 0,
+      seat: '3C',
+    });
+    expect(seats.deleteOne).toHaveBeenCalled();
+    expect(seats.create).toHaveBeenCalledTimes(1);
   });
 
   it('refuses unpaid or cancelled bookings', async () => {
@@ -211,10 +253,12 @@ describe('FlightSeatsService (FLT-28)', () => {
       flightSeats: [
         { bookingId: live, passengerIndex: 0, seat: '3B' },
         { bookingId: dead, passengerIndex: 0, seat: '3D' },
-        { bookingId, passengerIndex: 1, seat: '3A' }, // listed on my booking
-        { bookingId, passengerIndex: 0, seat: '4A' }, // stale: my booking does not list it
+        { bookingId: bookingId, passengerIndex: 1, seat: '3A' }, // listed on my booking
+        { bookingId: bookingId, passengerIndex: 0, seat: '4A' }, // stale: my booking does not list it
+        { bookingId: otherBookingId, passengerIndex: 0, seat: '3E' }, // stale: other confirmed booking no longer lists it
       ],
-      confirmedIds: [live, bookingId],
+      confirmedIds: [live, bookingId, otherBookingId],
+      staleBookingIds: [otherBookingId],
     });
     const map = await service.getSeatMap(bookingId.toString(), userId);
     const status = Object.fromEntries(
@@ -225,6 +269,7 @@ describe('FlightSeatsService (FLT-28)', () => {
       '3B': 'TAKEN',
       '3D': 'FREE',
       '4A': 'FREE',
+      '3E': 'FREE',
       '3C': 'FREE',
     });
     expect(map.canChoose).toBe(true);
