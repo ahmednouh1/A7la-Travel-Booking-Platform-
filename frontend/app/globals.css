@@ -1,26 +1,113 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * One consistent LIGHT theme, whatever the computer's setting.
+ * `dark:` classes only apply inside an element with class "dark" (never used), so a Mac in
+ * dark mode no longer mixes a black page with light cards and invisible text.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* the system font: San Francisco on macOS, Segoe UI on Windows (nothing to download) */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /*
+   * Brand colour: a deep "Nile" teal that goes with the gold sun and navy sky of the illustrations.
+   * Every page uses Tailwind's `blue-*` classes, so the brand is changed here, in one place,
+   * instead of in hundreds of class names. (White text on blue-600 has a 5.5:1 contrast.)
+   */
+  --color-blue-50: #effcf9;
+  --color-blue-100: #d2f5ee;
+  --color-blue-200: #a6eadd;
+  --color-blue-300: #6dd5c4;
+  --color-blue-400: #33b8a6;
+  --color-blue-500: #149a8b;
+  --color-blue-600: #0e7a6f;
+  --color-blue-700: #10625a;
+  --color-blue-800: #124f49;
+  --color-blue-900: #12413d;
+  --color-blue-950: #052826;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: light; /* native date pickers, selects and scrollbars stay light */
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* Tailwind v4 makes a plain `border` use the text colour (hard black lines): use a soft grey */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200);
+  }
+
+  body {
+    background: #ffffff;
+    color: var(--color-gray-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* full-width sections use 100vw, which includes the scrollbar */
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+
+  /* form controls without their own styling still look like part of the same design */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    background-color: #ffffff;
+    border-color: var(--color-gray-300);
+    border-radius: 0.5rem;
+  }
+
+  /*
+   * Safari draws <select> in its own small native style, so dropdowns were shorter than the
+   * text boxes next to them. Drawing our own arrow makes every control the same height and shape.
+   */
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%236b7280'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06z'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+    background-repeat: no-repeat;
+    background-size: 1.1rem;
+    padding-right: 2.25rem !important; /* room for the arrow, even with px-* classes */
+    min-height: 2.625rem;
+  }
+
+  /* Safari: keep the date text on the left and the box the same height as the others */
+  input[type="date"] {
+    min-height: 2.625rem;
+  }
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-blue-600);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  /* one visible focus ring for keyboard users */
+  :focus-visible {
+    outline: 2px solid var(--color-blue-500);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-blue-100);
+  }
 }

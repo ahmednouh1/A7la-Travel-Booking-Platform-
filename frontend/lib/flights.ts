@@ -80,8 +80,9 @@ export function cityLabel(cityId: string): string {
   return cityId.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** Every price on the platform is in Egyptian pounds. */
 export function money(amount: number): string {
-  return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  return `EGP ${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 }
 
 // ---------- Time zones: every time is shown in the LOCAL time of its own airport ----------

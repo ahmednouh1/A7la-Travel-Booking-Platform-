@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { SearchHero } from '@/components/SearchHero';
 import { apiServer } from '@/lib/api.server';
 import { ApiError } from '@/lib/api-error';
 import { getAirlines, getAirports } from '@/lib/flights.server';
@@ -8,7 +9,6 @@ import { FlightCard } from '@/components/flights/FlightCard';
 import { Pagination } from '@/components/Pagination';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
-import { Loading } from '@/components/Loading';
 import { SearchForm } from './SearchForm';
 
 export const metadata: Metadata = {
@@ -22,12 +22,11 @@ type Props = { searchParams: Promise<Query> };
 // FLT-11 / FLT-12 / FLT-15: Dynamic SSR, because results depend on the query and on live seat availability.
 export default function FlightSearchPage({ searchParams }: Props) {
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Search flights</h1>
-      <Suspense fallback={<Loading label="Loading flights..." />}>
+    <SearchHero eyebrow="Flights" title="Search flights" subtitle="One-way or round trip, any cabin. Every price is in EGP.">
+      <Suspense fallback={<div className="h-48 rounded-2xl border border-gray-200 bg-white shadow-xl shadow-gray-900/10" />}>
         <SearchContent searchParams={searchParams} />
       </Suspense>
-    </div>
+    </SearchHero>
   );
 }
 

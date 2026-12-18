@@ -49,7 +49,7 @@ export function ConfirmDialog({
         event.preventDefault();
         if (!loading) onCancel();
       }}
-      className={`m-auto w-full max-w-md ${accessibleHotelStyle ? 'rounded-xl p-7 text-gray-900 shadow-lg backdrop:bg-black/40' : 'rounded-md p-6 shadow-lg backdrop:bg-black/40'} ${className}`}
+      className={`m-auto w-full max-w-md ${accessibleHotelStyle ? 'rounded-xl p-7 text-gray-900 shadow-lg backdrop:bg-black/40' : 'rounded-xl p-6 shadow-xl backdrop:bg-gray-900/40 backdrop:backdrop-blur-sm'} ${className}`}
     >
       <h2 id={titleId} className={accessibleHotelStyle ? 'text-xl font-semibold' : 'text-lg font-semibold'}>
         {title}
