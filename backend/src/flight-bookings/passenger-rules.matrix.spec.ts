@@ -42,6 +42,7 @@ describe('passenger mix evaluation matrix', () => {
     ['children without an adult', family(0, 2, 0), /At least one adult/],
     ['infants without an adult', family(0, 0, 1), /At least one adult/],
     ['more infants than adults', family(1, 0, 2), /more infants than adults/],
+    ['a child incorrectly entered as an adult', [{ ...passenger('CHILD', 1), passengerType: 'ADULT' }], /must be booked as CHILD, not ADULT/],
   ])('rejects %s', (_label, passengers, expectedError) => {
     expect(() => checkPassengers(passengers as ReturnType<typeof passenger>[], departure, now))
       .toThrow(expectedError as RegExp);
