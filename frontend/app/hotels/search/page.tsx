@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { SearchHero } from '@/components/SearchHero';
 import { apiPublicServer } from '@/lib/api.server';
 import { first, parseStay, type HotelSearchResponse } from '@/lib/hotels';
 import { HotelCard } from '@/components/HotelCard';
@@ -29,11 +30,7 @@ export default async function HotelSearchPage({ searchParams }: { searchParams: 
     : null;
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[calc(100vw_-_4rem)] space-y-8 px-4 py-10 text-gray-900 dark:text-gray-100 lg:max-w-6xl sm:px-6">
-      <header>
-        <p className="text-base font-semibold tracking-wide text-blue-700 dark:text-blue-300">STAYS</p>
-        <h1 className="mt-2 text-4xl font-bold tracking-tight">Search hotels</h1>
-      </header>
+    <SearchHero eyebrow="Stays" title="Search hotels" subtitle="Live room availability for your dates, with real guest reviews.">
       <SearchForm values={{
         destination,
         checkIn: stay.checkIn,
@@ -53,7 +50,7 @@ export default async function HotelSearchPage({ searchParams }: { searchParams: 
       ) : (
         !formError && <HotelEmptyState title="Where to?" hint="Enter a destination and your dates to see available hotels." />
       )}
-    </div>
+    </SearchHero>
   );
 }
 

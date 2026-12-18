@@ -8,7 +8,7 @@ export function HotelCard({ hotel, stay }: Props) {
   const qs = stay ? `?${new URLSearchParams({ checkIn: stay.checkIn, checkOut: stay.checkOut, guests: String(stay.guests) })}` : '';
   const rooms = hotel.availableRooms?.length ?? 0;
   return (
-    <article className="flex flex-col gap-5 rounded-2xl border border-gray-200 bg-white p-6 text-gray-900 shadow-sm transition hover:shadow-md sm:flex-row sm:items-center sm:justify-between">
+    <article className="flex flex-col gap-5 rounded-2xl border border-gray-200 bg-white p-6 text-gray-900 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 space-y-2">
         <div>
           <h2 className="text-xl font-semibold text-gray-900">{hotel.name}</h2>

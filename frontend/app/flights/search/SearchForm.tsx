@@ -30,7 +30,7 @@ export function SearchForm({ airports, values }: Props) {
   );
 
   return (
-    <Form action="/flights/search" className="space-y-4 rounded-md border p-4">
+    <Form action="/flights/search" className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-xl shadow-gray-900/10 sm:p-6">
       <fieldset className="flex gap-4 text-sm">
         <legend className="sr-only">Trip type</legend>
         {(['one-way', 'round-trip'] as const).map((t) => (
@@ -92,7 +92,7 @@ export function SearchForm({ airports, values }: Props) {
         </label>
       </div>
 
-      <button type="submit" className="rounded-md bg-blue-600 px-6 py-2 text-sm font-medium text-white hover:bg-blue-700">
+      <button type="submit" className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700">
         Search flights
       </button>
     </Form>
