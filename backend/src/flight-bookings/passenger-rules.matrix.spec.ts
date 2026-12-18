@@ -11,7 +11,7 @@ function passenger(type: PassengerType, index: number) {
   };
   return {
     firstName: type === 'INFANT' ? 'Baby' : type === 'CHILD' ? 'Child' : 'Adult',
-    lastName: `Traveler${index}`,
+    lastName: 'Smith',
     passengerType: type,
     dateOfBirth: birthDates[type],
     passportNumber: `P${String(index).padStart(7, '0')}`,
