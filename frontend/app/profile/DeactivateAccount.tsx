@@ -1,15 +1,14 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiClient } from '@/lib/api.client';
 import { ApiError } from '@/lib/api-error';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ErrorState } from '@/components/ErrorState';
+import { fullPageLoad } from '@/lib/full-page-load';
 
 // ACC-12: deactivation always asks for confirmation first.
 export function DeactivateAccount() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,8 +18,7 @@ export function DeactivateAccount() {
     setError(null);
     try {
       await apiClient('/users/me', { method: 'DELETE' }); // backend also clears the cookie
-      router.push('/');
-      router.refresh();
+      fullPageLoad('/'); // full page load so pages cached while logged in are dropped
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not deactivate the account.');
       setBusy(false);
