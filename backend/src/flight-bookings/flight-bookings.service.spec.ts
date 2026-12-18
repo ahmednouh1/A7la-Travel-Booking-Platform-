@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { FlightBookingsService } from './flight-bookings.service';
 import { FlightBookingStatus } from './schemas/flight-booking.schema';
@@ -16,6 +16,28 @@ describe('FlightBookingsService', () => {
     bookings = { findOneAndUpdate: jest.fn(), findOne: jest.fn() };
     refunds = { issueForBooking: jest.fn() };
     service = new FlightBookingsService(bookings as any, {} as any, {} as any, {} as any, refunds as any);
+  });
+
+  it.each([0, -1, 1.5, 10])('rejects invalid hold passenger counts before opening a transaction (%s)', async (passengerCount) => {
+    await expect(
+      service.createHold(
+        { flightId: '64f000000000000000000001', cabinId: 'ECONOMY-01', passengerCount } as any,
+        { userId } as any,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects more than nine passenger details before opening a transaction', async () => {
+    const passengers = Array.from({ length: 10 }, () => ({
+      firstName: 'Alex',
+      lastName: 'Smith',
+      passengerType: 'ADULT',
+      dateOfBirth: '1990-01-01',
+      passportNumber: 'A1234567',
+    }));
+    await expect(
+      service.createBooking({ holdId: bookingId, passengers } as any, { userId } as any),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('confirms only a pending-payment booking with an active hold', async () => {

@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { Flight, FlightDocument } from '../../flights/schemas/flight.schema';
 import {
   FlightBooking,
@@ -38,6 +38,7 @@ export class FlightSeatsService {
     @InjectModel(FlightBooking.name)
     private readonly bookings: Model<FlightBookingDocument>,
     @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   /** GET /flight-bookings/:id/seats: the seat map of my cabin. */
@@ -48,9 +49,15 @@ export class FlightSeatsService {
     const flightSeats = await this.seats
       .find({ flightId: sameId(flight._id) })
       .lean<(FlightSeat & { _id: Types.ObjectId })[]>();
-    const liveBookingIds = await this.confirmedBookingIds(
-      flightSeats.map((s) => s.bookingId),
-    );
+    const liveBookings = await this.bookings
+      .find({
+        _id: { $in: flightSeats.map((s) => s.bookingId) },
+        flightId: sameId(flight._id),
+        status: FlightBookingStatus.CONFIRMED,
+      })
+      .select('_id passengers.seat')
+      .lean<{ _id: Types.ObjectId; passengers: { seat?: string }[] }[]>();
+    const liveById = new Map(liveBookings.map((row) => [String(row._id), row]));
     const statusOf = new Map<
       string,
       { status: SeatStatus; passengerIndex?: number }
@@ -68,8 +75,14 @@ export class FlightSeatsService {
             passengerIndex: s.passengerIndex,
           });
         }
-      } else if (liveBookingIds.has(holder))
-        statusOf.set(s.seat, { status: 'TAKEN' });
+      } else {
+        const owner = liveById.get(holder);
+        // A confirmed booking may still have an obsolete seat record after a partial
+        // failure or a flight change. It owns the seat only while it lists that exact seat.
+        if (owner?.passengers?.[s.passengerIndex]?.seat === s.seat) {
+          statusOf.set(s.seat, { status: 'TAKEN' });
+        }
+      }
     }
 
     const blocked = this.whyLocked(booking, flight);
@@ -105,87 +118,92 @@ export class FlightSeatsService {
 
   /** PATCH /flight-bookings/:id/seat: choose (or change) the seat of one passenger. */
   async chooseSeat(bookingId: string, userId: string, dto: ChooseSeatDto) {
-    const { booking, flight } = await this.load(bookingId, userId);
-    const blocked = this.whyLocked(booking, flight);
-    if (blocked) throw new BadRequestException(blocked);
+    const session = await this.connection.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const { booking, flight } = await this.load(bookingId, userId, session);
+        const blocked = this.whyLocked(booking, flight);
+        if (blocked) throw new BadRequestException(blocked);
 
-    if (dto.passengerIndex >= booking.passengers.length) {
-      throw new BadRequestException('This passenger is not on the booking');
+        if (dto.passengerIndex >= booking.passengers.length) {
+          throw new BadRequestException('This passenger is not on the booking');
+        }
+        if (!seatsOfCabin(flight.cabins, booking.cabinId).has(dto.seat)) {
+          throw new BadRequestException(
+            `Seat ${dto.seat} is not in your ${booking.cabin.replace('_', ' ').toLowerCase()} cabin`,
+          );
+        }
+        const current = (
+          booking.passengers[dto.passengerIndex] as { seat?: string }
+        ).seat;
+        if (current === dto.seat) return;
+
+        // Remove an obsolete seat record only when its confirmed booking no longer
+        // lists that exact seat. All of this and the passenger update are atomic.
+        const existing = await this.seats
+          .findOne({ flightId: sameId(flight._id), seat: dto.seat })
+          .session(session)
+          .lean<FlightSeat & { _id: Types.ObjectId }>();
+        if (existing) {
+          if (await this.isHeld(existing, session)) {
+            throw new ConflictException(
+              `Seat ${dto.seat} is already taken. Please choose another seat.`,
+            );
+          }
+          await this.seats.deleteOne({ _id: existing._id }, { session });
+        }
+
+        await this.seats.create(
+          [{ flightId: flight._id, seat: dto.seat, bookingId: booking._id, passengerIndex: dto.passengerIndex }],
+          { session },
+        );
+        await this.seats.deleteMany(
+          {
+            bookingId: booking._id,
+            passengerIndex: dto.passengerIndex,
+            seat: { $ne: dto.seat },
+          },
+          { session },
+        );
+        const saved = await this.bookings.updateOne(
+          {
+            _id: booking._id,
+            userId: sameUser(userId),
+            flightId: sameId(flight._id),
+            status: FlightBookingStatus.CONFIRMED,
+          },
+          { $set: { [`passengers.${dto.passengerIndex}.seat`]: dto.seat } },
+          { session },
+        );
+        if (saved.matchedCount !== 1) {
+          throw new ConflictException('The booking changed while choosing a seat. Refresh and try again.');
+        }
+      });
+    } catch (err: unknown) {
+      if ((err as { code?: number })?.code === 11000) {
+        throw new ConflictException(
+          `Seat ${dto.seat} is already taken. Please choose another seat.`,
+        );
+      }
+      throw err;
+    } finally {
+      await session.endSession();
     }
-    if (!seatsOfCabin(flight.cabins, booking.cabinId).has(dto.seat)) {
-      throw new BadRequestException(
-        `Seat ${dto.seat} is not in your ${booking.cabin.replace('_', ' ').toLowerCase()} cabin`,
-      );
-    }
-    const current = (
-      booking.passengers[dto.passengerIndex] as { seat?: string }
-    ).seat;
-    if (current === dto.seat) return this.getSeatMap(bookingId, userId);
-
-    await this.claim(flight._id, dto.seat, booking._id, dto.passengerIndex);
-
-    // The new seat is ours: release the passenger's old seat and save it on the booking
-    await this.seats.deleteMany({
-      bookingId: booking._id,
-      passengerIndex: dto.passengerIndex,
-      seat: { $ne: dto.seat },
-    });
-    await this.bookings.updateOne(
-      { _id: booking._id },
-      { $set: { [`passengers.${dto.passengerIndex}.seat`]: dto.seat } },
-    );
     return this.getSeatMap(bookingId, userId);
   }
 
-  /** Inserts the seat; the unique index refuses it if someone else holds it. */
-  private async claim(
-    flightId: Types.ObjectId,
-    seat: string,
-    bookingId: Types.ObjectId,
-    passengerIndex: number,
-  ) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        await this.seats.create({ flightId, seat, bookingId, passengerIndex });
-        return;
-      } catch (err: unknown) {
-        if ((err as { code?: number })?.code !== 11000) throw err;
-        const holder = await this.seats
-          .findOne({ flightId, seat })
-          .lean<FlightSeat & { _id: Types.ObjectId }>();
-        if (!holder) continue; // released in the meantime: try again
-        const stillHeld = (
-          await this.confirmedBookingIds([holder.bookingId])
-        ).has(String(holder.bookingId));
-        if (stillHeld)
-          throw new ConflictException(
-            `Seat ${seat} is already taken. Please choose another seat.`,
-          );
-        // The holder's booking was cancelled or expired: the seat is free again
-        await this.seats.deleteOne({ _id: holder._id });
-      }
-    }
-    throw new ConflictException(
-      `Seat ${seat} is already taken. Please choose another seat.`,
-    );
-  }
-
   /** A seat record is live when its booking is CONFIRMED and still lists that seat. */
-  private async isHeld(holder: FlightSeat) {
-    const owner = await this.bookings
-      .findOne({ _id: holder.bookingId, status: FlightBookingStatus.CONFIRMED })
-      .select('passengers.seat')
-      .lean<{ passengers: { seat?: string }[] }>();
+  private async isHeld(holder: FlightSeat, session?: ClientSession) {
+    const ownerQuery = this.bookings
+      .findOne({
+        _id: holder.bookingId,
+        flightId: sameId(holder.flightId),
+        status: FlightBookingStatus.CONFIRMED,
+      })
+      .select('passengers.seat');
+    if (session) ownerQuery.session(session);
+    const owner = await ownerQuery.lean<{ passengers: { seat?: string }[] }>();
     return owner?.passengers?.[holder.passengerIndex]?.seat === holder.seat;
-  }
-
-  private async confirmedBookingIds(ids: Types.ObjectId[]) {
-    if (ids.length === 0) return new Set<string>();
-    const rows = await this.bookings
-      .find({ _id: { $in: ids }, status: FlightBookingStatus.CONFIRMED })
-      .select('_id')
-      .lean();
-    return new Set(rows.map((r) => String(r._id)));
   }
 
   private whyLocked(booking: FlightBooking, flight: Flight): string | null {
@@ -198,16 +216,19 @@ export class FlightSeatsService {
     return null;
   }
 
-  private async load(bookingId: string, userId: string) {
+  private async load(bookingId: string, userId: string, session?: ClientSession) {
     if (!Types.ObjectId.isValid(bookingId))
       throw new BadRequestException('Invalid booking id');
-    const booking = await this.bookings
-      .findOne({ _id: bookingId, userId: sameUser(userId) })
-      .lean<FlightBooking & { _id: Types.ObjectId }>();
+    const bookingQuery = this.bookings.findOne({
+      _id: bookingId,
+      userId: sameUser(userId),
+    });
+    if (session) bookingQuery.session(session);
+    const booking = await bookingQuery.lean<FlightBooking & { _id: Types.ObjectId }>();
     if (!booking) throw new NotFoundException('Flight booking not found');
-    const flight = await this.flights
-      .findOne({ _id: sameId(booking.flightId) })
-      .lean<Flight & { _id: Types.ObjectId }>();
+    const flightQuery = this.flights.findOne({ _id: sameId(booking.flightId) });
+    if (session) flightQuery.session(session);
+    const flight = await flightQuery.lean<Flight & { _id: Types.ObjectId }>();
     if (!flight) throw new NotFoundException('Flight not found');
     return { booking, flight };
   }
