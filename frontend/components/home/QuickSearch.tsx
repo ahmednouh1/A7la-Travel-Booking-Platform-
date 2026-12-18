@@ -8,7 +8,7 @@ const labelCls = "text-xs font-semibold uppercase tracking-wide text-gray-500";
 const control =
   "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-100";
 const submit =
-  "inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 lg:w-auto";
+  "inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-amber-400 px-5 text-sm font-bold text-gray-950 shadow-sm transition-colors hover:bg-amber-300 lg:w-auto";
 
 function SearchIcon() {
   return (

@@ -1,4 +1,4 @@
-import { inputCls, primaryBtn, todayISO } from '@/lib/hotels';
+import { inputCls, todayISO } from '@/lib/hotels';
 
 type Values = Record<'destination' | 'checkIn' | 'checkOut' | 'guests' | 'minPrice' | 'maxPrice' | 'amenities' | 'sortBy' | 'sortOrder', string>;
 
@@ -57,7 +57,7 @@ export function SearchForm({ values }: { values: Values }) {
           </div>
         </div>
       </details>
-      <button type="submit" className={primaryBtn}>Search</button>
+      <button type="submit" className="inline-flex min-h-12 items-center justify-center rounded-lg bg-amber-400 px-8 text-base font-bold text-gray-950 shadow-sm transition hover:bg-amber-300">Search</button>
     </form>
   );
 }

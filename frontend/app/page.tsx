@@ -7,6 +7,7 @@ import { apiPublicServer } from "@/lib/api.server";
 import type { Airport } from "@/lib/flights";
 import { HeroArt } from "@/components/home/HeroArt";
 import { QuickSearch } from "@/components/home/QuickSearch";
+import { Landmark } from "@/components/home/Landmarks";
 
 export const metadata: Metadata = {
   title: "Home",
@@ -103,39 +104,39 @@ const FEATURES: {
 
 /** Routes that exist in the platform's flight network, shown as inspiration. */
 const ROUTES: {
-  to: string;
+  to: "DXB" | "LXR" | "CDG" | "LHR";
   city: string;
   country: string;
+  flag: string;
   note: string;
-  art: string;
 }[] = [
   {
     to: "DXB",
     city: "Dubai",
     country: "United Arab Emirates",
+    flag: "🇦🇪",
     note: "Skyline, souks and desert safaris",
-    art: "from-sky-500 via-blue-600 to-indigo-700",
   },
   {
     to: "LXR",
     city: "Luxor",
     country: "Egypt",
+    flag: "🇪🇬",
     note: "The world's greatest open-air museum",
-    art: "from-amber-400 via-orange-500 to-rose-600",
   },
   {
     to: "CDG",
     city: "Paris",
     country: "France",
+    flag: "🇫🇷",
     note: "Museums, cafés and the Seine",
-    art: "from-rose-400 via-fuchsia-500 to-violet-700",
   },
   {
     to: "LHR",
     city: "London",
     country: "United Kingdom",
+    flag: "🇬🇧",
     note: "Royal parks and West End nights",
-    art: "from-emerald-500 via-teal-600 to-cyan-800",
   },
 ];
 
@@ -321,31 +322,39 @@ export default function HomePage() {
             <Link
               key={route.to}
               href={`/flights/search?from=CAI&to=${route.to}`}
-              className={`group relative flex min-h-56 flex-col justify-end overflow-hidden rounded-2xl bg-gradient-to-br p-5 text-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl ${route.art}`}
+              className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl"
             >
-              <span className="absolute right-4 top-4 rounded-full bg-white/20 px-2.5 py-1 text-xs font-bold tracking-wider backdrop-blur">
-                CAI → {route.to}
-              </span>
-              <span
-                className="pointer-events-none absolute -right-6 top-10 text-8xl font-black text-white/10"
-                aria-hidden="true"
-              >
-                {route.to}
-              </span>
-              <p className="text-xs font-medium uppercase tracking-wider text-white/80">
-                {route.country}
-              </p>
-              <h3 className="text-2xl font-bold">{route.city}</h3>
-              <p className="mt-1 text-sm text-white/85">{route.note}</p>
-              <span className="mt-3 text-sm font-semibold">
-                Find flights{" "}
-                <span
-                  className="inline-block transition-transform group-hover:translate-x-1"
-                  aria-hidden="true"
-                >
-                  →
+              <div className="relative h-40 overflow-hidden">
+                <div className="h-full w-full transition-transform duration-500 group-hover:scale-105">
+                  <Landmark code={route.to} />
+                </div>
+                <span className="absolute left-3 top-3 rounded-full bg-black/30 px-2.5 py-1 text-xs font-bold tracking-wider text-white backdrop-blur">
+                  CAI → {route.to}
                 </span>
-              </span>
+              </div>
+              <div className="flex flex-1 flex-col p-5">
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <span className="text-base leading-none" aria-hidden="true">
+                    {route.flag}
+                  </span>
+                  {route.country}
+                </p>
+                <h3 className="mt-1 text-xl font-bold text-gray-900">
+                  {route.city}
+                </h3>
+                <p className="mt-1 flex-1 text-sm text-gray-600">
+                  {route.note}
+                </p>
+                <span className="mt-4 text-sm font-semibold text-blue-700">
+                  Find flights{" "}
+                  <span
+                    className="inline-block transition-transform group-hover:translate-x-1"
+                    aria-hidden="true"
+                  >
+                    →
+                  </span>
+                </span>
+              </div>
             </Link>
           ))}
         </div>
