@@ -31,7 +31,7 @@ async function Content() {
   return (
     <div className="max-w-2xl space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold">{airline.name}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{airline.name}</h1>
         <p className="text-sm text-gray-500">
           Code {airline.code}
           {airline.isActive === false && <span className="ml-2 rounded bg-red-100 px-1.5 text-xs text-red-800">Deactivated by admin</span>}

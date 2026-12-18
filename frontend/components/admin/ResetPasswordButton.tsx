@@ -60,7 +60,7 @@ export function ResetPasswordButton({ userId, email }: { userId: string; email: 
         autoComplete="off"
         className={`${inputClass} w-56`}
       />
-      <button type="submit" disabled={busy} className="rounded-md bg-blue-600 px-3 py-1 text-xs text-white disabled:opacity-50">
+      <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 shadow-sm px-3 py-1 text-xs text-white disabled:opacity-50">
         {busy ? 'Saving...' : 'Save'}
       </button>
       <button type="button" onClick={() => { setOpen(false); setError(null); }} disabled={busy} className="rounded-md border px-3 py-1 text-xs">

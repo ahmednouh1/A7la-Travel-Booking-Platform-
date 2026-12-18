@@ -83,7 +83,7 @@ export function AccountFilters() {
         </select>
       </label>
 
-      <button type="submit" className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700">
+      <button type="submit" className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white hover:bg-blue-700">
         Apply
       </button>
       {hasFilters && (

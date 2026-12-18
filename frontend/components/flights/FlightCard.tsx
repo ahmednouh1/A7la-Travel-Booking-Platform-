@@ -21,7 +21,7 @@ export function FlightCard({ flight, airlineName, airports, passengers = 1 }: Pr
   const seatsLeft = Math.max(0, ...flight.cabins.map((c) => c.availableSeats));
 
   return (
-    <article className="flex flex-col gap-4 rounded-md border p-4 sm:flex-row sm:items-center">
+    <article className="flex flex-col gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg sm:flex-row sm:items-center">
       <div className="w-full sm:w-40">
         <p className="font-medium">{airlineName ?? 'Airline'}</p>
         <p className="text-xs text-gray-500">
@@ -68,7 +68,7 @@ export function FlightCard({ flight, airlineName, airports, passengers = 1 }: Pr
             </>
           )}
         </div>
-        <Link href={`/flights/${flight._id}`} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+        <Link href={`/flights/${flight._id}`} className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700">
           View flight
         </Link>
       </div>

@@ -110,7 +110,7 @@ export function FlightForm({ airlineId, airports, flight }: Props) {
   );
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-md border p-5" noValidate>
+    <form onSubmit={submit} className="space-y-5 rounded-xl border border-gray-200 bg-white p-5 shadow-sm" noValidate>
       {error && <ErrorState message={error} />}
       {saved && <p className="rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-700">Flight saved.</p>}
 
@@ -168,7 +168,7 @@ export function FlightForm({ airlineId, airports, flight }: Props) {
                 aria-label="Price per passenger"
                 type="number"
                 min={0}
-                placeholder="Price ($)"
+                placeholder="Price (EGP)"
                 value={row.price}
                 onChange={(e) => setCabins(cabins.map((c, j) => (j === i ? { ...c, price: e.target.value } : c)))}
                 className={inputClass}
@@ -205,7 +205,7 @@ export function FlightForm({ airlineId, airports, flight }: Props) {
         </fieldset>
       )}
 
-      <button type="submit" disabled={busy} className="rounded-md bg-blue-600 px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
+      <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 shadow-sm px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
         {busy ? 'Saving...' : editing ? 'Save schedule' : 'Create flight'}
       </button>
     </form>

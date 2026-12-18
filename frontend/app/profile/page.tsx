@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'My profile' };
 export default function ProfilePage() {
   return (
     <div className="mx-auto max-w-xl space-y-8">
-      <h1 className="text-2xl font-semibold">My profile</h1>
+      <h1 className="text-3xl font-bold tracking-tight">My profile</h1>
       <Suspense fallback={<Loading label="Loading your profile..." />}>
         <ProfileContent />
       </Suspense>
@@ -35,12 +35,12 @@ async function ProfileContent() {
 
   return (
     <>
-      <section className="space-y-4 rounded-md border p-6">
+      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <h2 className="font-semibold">Personal information</h2>
         <ProfileForm profile={profile} />
       </section>
 
-      <section className="flex items-center justify-between rounded-md border p-6">
+      <section className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         <div>
           <h2 className="font-semibold">Password</h2>
           <p className="text-sm text-gray-500">Change the password you use to log in.</p>

@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 
 import { InjectModel, InjectConnection } from '@nestjs/mongoose';
-import { Connection, Model } from 'mongoose';
+import { ModuleRef } from '@nestjs/core';
+import { Connection, Model, Types } from 'mongoose';
 
 import { Hotel, HotelDocument, HotelStatus } from './schemas/hotel.schema';
 import { Room, RoomDocument, RoomStatus } from './schemas/room.schema';
@@ -40,6 +41,9 @@ import { UpdateHotelPolicyDto } from './dto/update-hotel-policy.dto';
 import { SearchHotelsDto } from './dto/search-hotels.dto';
 import { CreateHotelBookingDto } from './dto/create-hotel-booking.dto';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { RefundsService } from '../payments/refunds.service';
+import { BookingType } from '../payments/booking-type.enum';
+import { hotelRefund } from './hotel-refund';
 
 @Injectable()
 export class HotelsService {
@@ -61,6 +65,10 @@ export class HotelsService {
 
     @InjectConnection()
     private readonly connection: Connection,
+
+    // RefundsService lives in PaymentsModule, which already imports this module:
+    // look it up when needed instead of importing PaymentsModule (no circular import)
+    private readonly moduleRef: ModuleRef,
   ) {}
 
   async create(dto: CreateHotelDto, ownerId: string) {
@@ -375,20 +383,51 @@ export class HotelsService {
 
     const results = [];
 
+    // Load all rooms and room nights in two queries instead of one query per
+    // room (that made search take ~7 seconds against Atlas). Ids are matched
+    // in both string and ObjectId form because older records use either.
+    const bothForms = (ids: Types.ObjectId[]) =>
+      ids.flatMap((id) => [id, String(id)]);
+
+    const allRooms = hotels.length
+      ? await this.roomModel
+          .find({
+            hotelId: { $in: bothForms(hotels.map((hotel) => hotel._id)) },
+            status: RoomStatus.ACTIVE,
+            capacity: { $gte: query.guests },
+          })
+          .exec()
+      : [];
+
+    const allNights = allRooms.length
+      ? await this.roomNightModel
+          .find({
+            roomId: { $in: bothForms(allRooms.map((room) => room._id)) },
+            date: { $gte: checkIn, $lt: checkOut },
+          })
+          .sort({ date: 1 })
+          .exec()
+      : [];
+
+    const roomsByHotel = new Map<string, RoomDocument[]>();
+    for (const room of allRooms) {
+      const key = String(room.hotelId);
+      roomsByHotel.set(key, [...(roomsByHotel.get(key) ?? []), room]);
+    }
+
+    const nightsByRoom = new Map<string, typeof allNights>();
+    for (const night of allNights) {
+      const key = String(night.roomId);
+      nightsByRoom.set(key, [...(nightsByRoom.get(key) ?? []), night]);
+    }
+
     for (const hotel of hotels) {
-      const rooms = await this.roomModel.find({
-        hotelId: hotel._id,
-        status: RoomStatus.ACTIVE,
-        capacity: { $gte: query.guests },
-      }).exec();
+      const rooms = roomsByHotel.get(String(hotel._id)) ?? [];
 
       const availableRooms = [];
 
       for (const room of rooms) {
-        const roomNights = await this.roomNightModel.find({
-          roomId: room._id,
-          date: { $gte: checkIn, $lt: checkOut },
-        }).sort({ date: 1 }).exec();
+        const roomNights = nightsByRoom.get(String(room._id)) ?? [];
 
         if (
           roomNights.length !== requiredDates.length ||
@@ -670,9 +709,11 @@ export class HotelsService {
       requiredDates.push(new Date(date));
     }
 
-    // Temporary hold duration: 15 minutes.
+    // Temporary hold duration from the requirements sheet: 10 minutes.
+    const holdMinutes =
+      Number(process.env.HOTEL_HOLD_DURATION_MINUTES ?? 10) || 10;
     const bookingHoldExpiresAt = new Date(
-      Date.now() + 15 * 60 * 1000,
+      Date.now() + holdMinutes * 60 * 1000,
     );
 
     const session = await this.connection.startSession();
@@ -1000,33 +1041,58 @@ async cancelBooking(bookingId: string, userId: string) {
     throw new ConflictException('Booking is already cancelled');
   }
 
-  if (booking.bookingStatus !== HotelBookingStatus.PENDING_PAYMENT) {
-    throw new ConflictException(
-      'Only pending payment bookings can be cancelled using this endpoint',
-    );
+  const confirmed = booking.bookingStatus === HotelBookingStatus.CONFIRMED;
+  if (!confirmed && booking.bookingStatus !== HotelBookingStatus.PENDING_PAYMENT) {
+    throw new ConflictException('This booking can no longer be cancelled');
   }
+  const now = new Date();
+  if (confirmed && booking.checkIn.getTime() <= now.getTime()) {
+    throw new ConflictException('The stay has already started, so it can no longer be cancelled');
+  }
+  // CONFIRMED: refund by days before check-in (100% / 50% / 20% / 0%)
+  const refund = confirmed ? hotelRefund(booking.totalPrice, booking.checkIn, now) : { percent: 0, amount: 0 };
 
   const session = await this.connection.startSession();
 
   try {
     await session.withTransaction(async () => {
-      await this.roomNightModel.updateMany(
-        {
-          holdBookingId: booking._id,
-          status: RoomNightStatus.HELD,
-        },
-        {
-          $set: { status: RoomNightStatus.AVAILABLE },
-          $unset: {
-            holdBookingId: 1,
-            holdExpiresAt: 1,
+      if (confirmed) {
+        // booked nights do not keep the booking id: free them by room and stay dates
+        for (const room of booking.rooms) {
+          await this.roomNightModel.updateMany(
+            {
+              roomId: room.roomId,
+              date: { $gte: booking.checkIn, $lt: booking.checkOut },
+              status: RoomNightStatus.BOOKED,
+            },
+            { $set: { status: RoomNightStatus.AVAILABLE } },
+            { session },
+          );
+        }
+      } else {
+        await this.roomNightModel.updateMany(
+          {
+            holdBookingId: booking._id,
+            status: RoomNightStatus.HELD,
           },
-        },
-        { session },
-      );
+          {
+            $set: { status: RoomNightStatus.AVAILABLE },
+            $unset: {
+              holdBookingId: 1,
+              holdExpiresAt: 1,
+            },
+          },
+          { session },
+        );
+      }
 
       booking.bookingStatus = HotelBookingStatus.CANCELLED;
-      booking.paymentStatus = HotelPaymentStatus.FAILED;
+      booking.paymentStatus = confirmed
+        ? refund.amount > 0 ? HotelPaymentStatus.REFUNDED : HotelPaymentStatus.PAID
+        : HotelPaymentStatus.FAILED;
+      booking.cancelledAt = now;
+      booking.refundAmount = refund.amount;
+      booking.refundPercent = refund.percent;
 
       await booking.save({ session });
     });
@@ -1034,9 +1100,28 @@ async cancelBooking(bookingId: string, userId: string) {
     await session.endSession();
   }
 
+  let refundIssued = false;
+  if (confirmed && refund.amount > 0) {
+    try {
+      const refunds = this.moduleRef.get(RefundsService, { strict: false });
+      await refunds.issueForBooking(BookingType.HOTEL, String(booking._id), refund.amount);
+      refundIssued = true;
+    } catch (error) {
+      // the cancellation stands; the refund can be retried from the payment
+      console.error(`Hotel booking ${String(booking._id)}: refund not issued: ${String(error)}`);
+    }
+  }
+
   return {
-    message: 'Hotel booking cancelled successfully',
+    message: confirmed
+      ? refund.amount > 0
+        ? `Booking cancelled. ${refund.percent}% refund: ${refund.amount} EGP.`
+        : 'Booking cancelled. No refund (less than 1 day before check-in).'
+      : 'Hotel booking cancelled successfully',
     booking,
+    refundAmount: refund.amount,
+    refundPercent: refund.percent,
+    refundIssued,
   };
 }
 @Cron(CronExpression.EVERY_30_SECONDS)

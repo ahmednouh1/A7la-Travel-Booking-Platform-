@@ -12,11 +12,34 @@ export interface AuthorInfo {
   createdAt?: Date;
 }
 
-export type PostWithAuthor = Omit<Post, 'authorId' | 'images'> & {
+// BLG-13: the attached itinerary, populated with only the fields the post page shows
+export interface AttachedItineraryInfo {
+  _id: Types.ObjectId;
+  title: string;
+  country: string;
+  startDate: Date;
+  isPublic: boolean;
+  days?: unknown[];
+}
+
+export type PostWithAuthor = Omit<Post, 'authorId' | 'images' | 'itineraryId'> & {
   _id: Types.ObjectId;
   authorId: AuthorInfo | null;
   images: { _id: Types.ObjectId; url: string }[];
+  itineraryId?: AttachedItineraryInfo | Types.ObjectId | null;
 };
+
+// BLG-13: only a still-public itinerary is shown (one made private later disappears from the post)
+export function toAttachedItinerary(value: PostWithAuthor['itineraryId']) {
+  if (!value || !('isPublic' in value) || !value.isPublic) return null;
+  return {
+    id: value._id.toString(),
+    title: value.title,
+    country: value.country,
+    startDate: value.startDate,
+    daysCount: Array.isArray(value.days) ? value.days.length : 0,
+  };
+}
 
 // ACC-12: deactivated authors are shown as "Deleted user"
 export function toAuthor(author: AuthorInfo | null) {
@@ -52,6 +75,7 @@ export function toPostResponse(post: PostWithAuthor) {
     body: post.body,
     images: post.images.map((img) => ({ id: img._id.toString(), url: img.url })),
     isHidden: post.isHidden,
+    itinerary: toAttachedItinerary(post.itineraryId),
     updatedAt: post.updatedAt,
   };
 }

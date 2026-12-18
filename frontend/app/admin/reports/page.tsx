@@ -53,7 +53,7 @@ export default async function AdminReportsPage({
   } catch (error) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold">Reports</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Reports</h1>
         <ErrorState message={error instanceof Error ? error.message : 'Reports could not be loaded.'} />
       </div>
     );
@@ -61,8 +61,8 @@ export default async function AdminReportsPage({
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-medium text-blue-700 dark:text-blue-400">ADMIN</p>
-        <h1 className="mt-1 text-2xl font-semibold">Reports</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-600">ADMIN</p>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight">Reports</h1>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
           {data.total} {data.total === 1 ? 'report' : 'reports'}, newest first. Times are in UTC.
         </p>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,6 +19,7 @@ const schema = z
     email: emailSchema,
     password: passwordSchema,
     confirmPassword: z.string(),
+    acceptTerms: z.boolean().refine((v) => v, 'You must accept the terms of service and privacy policy'),
   })
   .refine((v) => v.password === v.confirmPassword, { message: 'Passwords do not match', path: ['confirmPassword'] });
 type RegisterValues = z.infer<typeof schema>;
@@ -32,7 +34,7 @@ export function RegisterForm() {
   } = useForm<RegisterValues>({ resolver: zodResolver(schema) });
 
   async function onSubmit(form: RegisterValues) {
-    const values = { firstName: form.firstName, lastName: form.lastName, email: form.email, password: form.password };
+    const values = { firstName: form.firstName, lastName: form.lastName, email: form.email, password: form.password, acceptTerms: form.acceptTerms };
     setServerError(null);
     try {
       await apiClient('/auth/register', { method: 'POST', body: values });
@@ -63,10 +65,21 @@ export function RegisterForm() {
       <FormField label="Password" htmlFor="password" error={errors.password?.message}>
         <input id="password" type="password" autoComplete="new-password" className={inputClass} {...register('password')} />
       </FormField>
-      <p className="-mt-2 text-xs text-gray-500">At least 8 characters, with an uppercase letter, a lowercase letter and a number.</p>
+      <p className="-mt-2 text-xs text-gray-500">At least 8 characters, with at least one letter and one number.</p>
       <FormField label="Confirm password" htmlFor="confirmPassword" error={errors.confirmPassword?.message}>
         <input id="confirmPassword" type="password" autoComplete="new-password" className={inputClass} {...register('confirmPassword')} />
       </FormField>
+      <div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" {...register('acceptTerms')} />
+          <span>
+            I accept the{' '}
+            <Link href="/terms" target="_blank" className="text-blue-600 hover:underline">terms of service</Link> and the{' '}
+            <Link href="/privacy" target="_blank" className="text-blue-600 hover:underline">privacy policy</Link>.
+          </span>
+        </label>
+        {errors.acceptTerms && <p className="mt-1 text-sm text-red-600">{errors.acceptTerms.message}</p>}
+      </div>
       <button type="submit" disabled={isSubmitting} className={primaryButtonClass}>
         {isSubmitting ? 'Creating account...' : 'Create account'}
       </button>

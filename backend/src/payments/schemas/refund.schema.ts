@@ -35,6 +35,10 @@ export class Refund {
   @Prop({ required: true, enum: RefundStatus, default: RefundStatus.PENDING })
   status: RefundStatus;
 
+  // Why the money goes back: CANCELLATION (default), FLIGHT_CHANGE:<changeId>, CHANGE_FAILED:<changeId>
+  @Prop({ type: String, default: 'CANCELLATION' })
+  reason: string;
+
   createdAt: Date;
   updatedAt: Date;
 }

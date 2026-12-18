@@ -58,6 +58,7 @@ describe('HotelsService - automatic hold expiration', () => {
       {} as any,
       hotelBookingModel as any,
       connection as any,
+      {} as any, // moduleRef
     );
 
     booking.bookingStatus = HotelBookingStatus.PENDING_PAYMENT;
@@ -119,6 +120,7 @@ describe('HotelsService - hotel booking date validation', () => {
       {} as any,
       {} as any,
       connection as any,
+      {} as any, // moduleRef
     );
     const yesterday = new Date();
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
@@ -168,6 +170,7 @@ describe('HotelsService - room deletion safety', () => {
       {} as any,
       hotelBookingModel as any,
       {} as any,
+      {} as any, // moduleRef
     );
   });
 
@@ -196,5 +199,24 @@ describe('HotelsService - room deletion safety', () => {
       _id: roomId,
       hotelId,
     });
+  });
+});
+
+describe('hotelRefund (cancel a CONFIRMED booking)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { hotelRefund } = require('./hotel-refund');
+  const now = new Date('2026-12-19T12:00:00Z');
+  const inDays = (d: number) => new Date(now.getTime() + d * 24 * 60 * 60 * 1000);
+
+  it.each([
+    [10, 100, 2000],
+    [7, 100, 2000],
+    [6.9, 50, 1000],
+    [3, 50, 1000],
+    [2, 20, 400],
+    [1, 20, 400],
+    [0.5, 0, 0],
+  ])('%s days before check-in -> %s%% (%s of 2000)', (days, percent, amount) => {
+    expect(hotelRefund(2000, inDays(days as number), now)).toEqual(expect.objectContaining({ percent, amount }));
   });
 });

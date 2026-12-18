@@ -83,15 +83,24 @@ export type HotelBooking = {
   holdExpiresAt?: string;
   cancelledAt?: string;
   cancellationReason?: string;
+  refundAmount?: number;
+  refundPercent?: number;
   createdAt?: string;
 };
+
+/** Same tiers as backend/src/hotels/hotel-refund.ts: 7+ days 100%, 3+ days 50%, 1+ day 20%, else 0%. */
+export function hotelRefundPreview(totalPrice: number, checkIn: string, now = Date.now()) {
+  const days = (new Date(checkIn).getTime() - now) / 86_400_000;
+  const percent = days >= 7 ? 100 : days >= 3 ? 50 : days >= 1 ? 20 : 0;
+  return { percent, amount: Math.round(totalPrice * percent) / 100, started: days <= 0 };
+}
 
 export type NightStatus = 'AVAILABLE' | 'HELD' | 'BOOKED' | 'BLOCKED';
 export type RoomNight = { _id: string; roomId: string; date: string; status: NightStatus; pricePerNight?: number };
 
 // ---------- helpers ----------
 export const money = (value: number) =>
-  new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value);
+  new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value);
 
 /** Stay dates are calendar days, so always format them in UTC (no off-by-one in other time zones). */
 export const shortDate = (value: string) =>
@@ -124,18 +133,18 @@ export function parseStay(sp: Record<string, string | string[] | undefined>) {
 }
 
 export const STATUS_STYLES: Record<string, string> = {
-  CONFIRMED: 'border border-green-300 bg-green-100 text-green-950',
-  PENDING_PAYMENT: 'border border-amber-300 bg-amber-100 text-amber-950',
-  CANCELLED: 'border border-gray-300 bg-gray-100 text-gray-900',
-  FAILED: 'border border-red-300 bg-red-100 text-red-950',
-  EXPIRED: 'border border-slate-300 bg-slate-100 text-slate-900',
+  CONFIRMED: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+  PENDING_PAYMENT: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25',
+  CANCELLED: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20',
+  FAILED: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20',
+  EXPIRED: 'bg-gray-100 text-gray-600 ring-1 ring-inset ring-gray-500/20',
 };
 
 export const PAYMENT_STATUS_STYLES: Record<PaymentStatus, string> = {
-  PENDING: 'border border-amber-300 bg-amber-100 text-amber-950',
-  PAID: 'border border-green-300 bg-green-100 text-green-950',
-  FAILED: 'border border-red-300 bg-red-100 text-red-950',
-  REFUNDED: 'border border-violet-300 bg-violet-100 text-violet-950',
+  PENDING: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/25',
+  PAID: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+  FAILED: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20',
+  REFUNDED: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/20',
 };
 
 export const inputCls = 'w-full min-w-0 rounded-lg border border-gray-400 bg-white px-4 py-3 text-base text-gray-900 placeholder:text-gray-500 focus:border-blue-600 focus:outline-none disabled:bg-gray-100 disabled:text-gray-600';
@@ -166,7 +175,7 @@ export function paymentStatusMessage(booking: HotelBooking): string {
     return 'The booking was cancelled. Any held rooms have been released.';
   }
   if (booking.bookingStatus === 'PENDING_PAYMENT') {
-    return 'Payment is unavailable in this version. The booking is still pending and no completed payment is recorded.';
+    return 'Payment is still needed. Pay before the room hold expires, otherwise the rooms are released.';
   }
   return 'The booking status and payment status do not match. Contact support before relying on this reservation.';
 }

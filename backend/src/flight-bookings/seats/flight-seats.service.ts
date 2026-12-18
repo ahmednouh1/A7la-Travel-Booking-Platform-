@@ -1,0 +1,214 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Flight, FlightDocument } from '../../flights/schemas/flight.schema';
+import {
+  FlightBooking,
+  FlightBookingDocument,
+  FlightBookingStatus,
+} from '../schemas/flight-booking.schema';
+import { ChooseSeatDto } from '../dto/choose-seat.dto';
+import { FlightSeat, FlightSeatDocument } from './flight-seat.schema';
+import { buildSeatLayout, seatsOfCabin } from './seat-map';
+
+const sameUser = (userId: string) => ({
+  $in: [userId, new Types.ObjectId(userId)] as any[],
+});
+const sameId = (id: Types.ObjectId | string) => ({
+  $in: [new Types.ObjectId(String(id)), String(id)] as any[],
+});
+
+type SeatStatus = 'FREE' | 'TAKEN' | 'MINE';
+
+/**
+ * FLT-28 (optional): travelers choose seats for the passengers of a confirmed booking.
+ * A seat belongs to a booking only while that booking is CONFIRMED: seats of cancelled
+ * or expired bookings count as free again.
+ */
+@Injectable()
+export class FlightSeatsService {
+  constructor(
+    @InjectModel(FlightSeat.name)
+    private readonly seats: Model<FlightSeatDocument>,
+    @InjectModel(FlightBooking.name)
+    private readonly bookings: Model<FlightBookingDocument>,
+    @InjectModel(Flight.name) private readonly flights: Model<FlightDocument>,
+  ) {}
+
+  /** GET /flight-bookings/:id/seats: the seat map of my cabin. */
+  async getSeatMap(bookingId: string, userId: string) {
+    const { booking, flight } = await this.load(bookingId, userId);
+    const layout = buildSeatLayout(flight.cabins).get(booking.cabinId) ?? [];
+
+    const flightSeats = await this.seats
+      .find({ flightId: sameId(flight._id) })
+      .lean<(FlightSeat & { _id: Types.ObjectId })[]>();
+    const liveBookingIds = await this.confirmedBookingIds(
+      flightSeats.map((s) => s.bookingId),
+    );
+    const statusOf = new Map<
+      string,
+      { status: SeatStatus; passengerIndex?: number }
+    >();
+    const seatOfPassenger = booking.passengers.map(
+      (p) => (p as { seat?: string }).seat,
+    );
+    for (const s of flightSeats) {
+      const holder = String(s.bookingId);
+      if (holder === String(booking._id)) {
+        // Only the seat the booking still lists counts (a re-seeded booking starts without seats)
+        if (seatOfPassenger[s.passengerIndex] === s.seat) {
+          statusOf.set(s.seat, {
+            status: 'MINE',
+            passengerIndex: s.passengerIndex,
+          });
+        }
+      } else if (liveBookingIds.has(holder))
+        statusOf.set(s.seat, { status: 'TAKEN' });
+    }
+
+    const blocked = this.whyLocked(booking, flight);
+    return {
+      bookingId: String(booking._id),
+      bookingReference: booking.bookingReference,
+      cabin: booking.cabin,
+      flight: {
+        id: String(flight._id),
+        flightNumber: flight.flightNumber,
+        departureAirportCode: flight.departureAirportCode,
+        arrivalAirportCode: flight.arrivalAirportCode,
+        departureAt: flight.departureAt,
+      },
+      canChoose: blocked === null,
+      lockedReason: blocked,
+      passengers: booking.passengers.map((p, index) => ({
+        index,
+        name: `${p.firstName} ${p.lastName}`,
+        passengerType: p.passengerType,
+        seat: (p as { seat?: string }).seat ?? null,
+      })),
+      rows: layout.map((row) => ({
+        row: row.row,
+        seats: row.seats.map((seat) => ({
+          seat,
+          status: 'FREE' as SeatStatus,
+          ...statusOf.get(seat),
+        })),
+      })),
+    };
+  }
+
+  /** PATCH /flight-bookings/:id/seat: choose (or change) the seat of one passenger. */
+  async chooseSeat(bookingId: string, userId: string, dto: ChooseSeatDto) {
+    const { booking, flight } = await this.load(bookingId, userId);
+    const blocked = this.whyLocked(booking, flight);
+    if (blocked) throw new BadRequestException(blocked);
+
+    if (dto.passengerIndex >= booking.passengers.length) {
+      throw new BadRequestException('This passenger is not on the booking');
+    }
+    if (!seatsOfCabin(flight.cabins, booking.cabinId).has(dto.seat)) {
+      throw new BadRequestException(
+        `Seat ${dto.seat} is not in your ${booking.cabin.replace('_', ' ').toLowerCase()} cabin`,
+      );
+    }
+    const current = (
+      booking.passengers[dto.passengerIndex] as { seat?: string }
+    ).seat;
+    if (current === dto.seat) return this.getSeatMap(bookingId, userId);
+
+    await this.claim(flight._id, dto.seat, booking._id, dto.passengerIndex);
+
+    // The new seat is ours: release the passenger's old seat and save it on the booking
+    await this.seats.deleteMany({
+      bookingId: booking._id,
+      passengerIndex: dto.passengerIndex,
+      seat: { $ne: dto.seat },
+    });
+    await this.bookings.updateOne(
+      { _id: booking._id },
+      { $set: { [`passengers.${dto.passengerIndex}.seat`]: dto.seat } },
+    );
+    return this.getSeatMap(bookingId, userId);
+  }
+
+  /** Inserts the seat; the unique index refuses it if someone else holds it. */
+  private async claim(
+    flightId: Types.ObjectId,
+    seat: string,
+    bookingId: Types.ObjectId,
+    passengerIndex: number,
+  ) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await this.seats.create({ flightId, seat, bookingId, passengerIndex });
+        return;
+      } catch (err: unknown) {
+        if ((err as { code?: number })?.code !== 11000) throw err;
+        const holder = await this.seats
+          .findOne({ flightId, seat })
+          .lean<FlightSeat & { _id: Types.ObjectId }>();
+        if (!holder) continue; // released in the meantime: try again
+        const stillHeld = (
+          await this.confirmedBookingIds([holder.bookingId])
+        ).has(String(holder.bookingId));
+        if (stillHeld)
+          throw new ConflictException(
+            `Seat ${seat} is already taken. Please choose another seat.`,
+          );
+        // The holder's booking was cancelled or expired: the seat is free again
+        await this.seats.deleteOne({ _id: holder._id });
+      }
+    }
+    throw new ConflictException(
+      `Seat ${seat} is already taken. Please choose another seat.`,
+    );
+  }
+
+  /** A seat record is live when its booking is CONFIRMED and still lists that seat. */
+  private async isHeld(holder: FlightSeat) {
+    const owner = await this.bookings
+      .findOne({ _id: holder.bookingId, status: FlightBookingStatus.CONFIRMED })
+      .select('passengers.seat')
+      .lean<{ passengers: { seat?: string }[] }>();
+    return owner?.passengers?.[holder.passengerIndex]?.seat === holder.seat;
+  }
+
+  private async confirmedBookingIds(ids: Types.ObjectId[]) {
+    if (ids.length === 0) return new Set<string>();
+    const rows = await this.bookings
+      .find({ _id: { $in: ids }, status: FlightBookingStatus.CONFIRMED })
+      .select('_id')
+      .lean();
+    return new Set(rows.map((r) => String(r._id)));
+  }
+
+  private whyLocked(booking: FlightBooking, flight: Flight): string | null {
+    if (booking.status !== FlightBookingStatus.CONFIRMED) {
+      return 'Seats can be chosen once the booking is paid and confirmed';
+    }
+    if (flight.status === 'CANCELLED') return 'This flight was cancelled';
+    if (new Date(flight.departureAt).getTime() <= Date.now())
+      return 'This flight has already departed';
+    return null;
+  }
+
+  private async load(bookingId: string, userId: string) {
+    if (!Types.ObjectId.isValid(bookingId))
+      throw new BadRequestException('Invalid booking id');
+    const booking = await this.bookings
+      .findOne({ _id: bookingId, userId: sameUser(userId) })
+      .lean<FlightBooking & { _id: Types.ObjectId }>();
+    if (!booking) throw new NotFoundException('Flight booking not found');
+    const flight = await this.flights
+      .findOne({ _id: sameId(booking.flightId) })
+      .lean<Flight & { _id: Types.ObjectId }>();
+    if (!flight) throw new NotFoundException('Flight not found');
+    return { booking, flight };
+  }
+}

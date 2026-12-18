@@ -9,6 +9,7 @@ const TABS = [
   { href: '/moderator/hotel/availability', label: 'Availability' },
   { href: '/moderator/hotel/policies', label: 'Policies' },
   { href: '/moderator/hotel/reservations', label: 'Reservations' },
+  { href: '/moderator/hotel/reviews', label: 'Reviews' },
 ];
 
 export function ModeratorTabs() {

@@ -16,6 +16,8 @@ import {
 import { Hotel, HotelDocument } from '../hotels/schemas/hotel.schema';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
+import { ReplyReviewDto } from './dto/reply-review.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PaginationQueryDto } from '../common/pagination-query.dto';
 import { Role } from '../common/role.enum';
 import type { AuthUser } from '../common/auth-user.interface';
@@ -26,6 +28,7 @@ export class ReviewsService {
     @InjectModel(Review.name) private reviewModel: Model<ReviewDocument>,
     @InjectModel(HotelBooking.name) private bookingModel: Model<HotelBookingDocument>,
     @InjectModel(Hotel.name) private hotelModel: Model<HotelDocument>,
+    private notifications: NotificationsService,
   ) {}
 
   // HTL-23: only the booking owner, only after a completed (confirmed + checked-out) stay, once per booking
@@ -74,6 +77,32 @@ export class ReviewsService {
     return { message: 'Review deleted' };
   }
 
+  // HTL-26 (optional): the moderator of the reviewed hotel writes (or edits) one public reply
+  async reply(reviewId: string, user: AuthUser, dto: ReplyReviewDto) {
+    const review = await this.findForHotelModerator(reviewId, user);
+    const isNew = !review.reply;
+    review.reply = { text: dto.text, moderatorId: new Types.ObjectId(user.userId), repliedAt: new Date() };
+    await review.save();
+    if (isNew) {
+      const hotel = await this.hotelModel.findById(review.hotelId).select('name').lean();
+      await this.notifications
+        .create(review.userId.toString(), 'REVIEW_REPLY', `${hotel?.name ?? 'The hotel'} replied to your review.`)
+        .catch(() => undefined); // a failed notification must not undo the reply
+    }
+    return review;
+  }
+
+  // HTL-26 (optional): the hotel moderator (or an admin) removes the reply
+  async removeReply(reviewId: string, user: AuthUser) {
+    const review =
+      user.role === Role.ADMIN ? await this.reviewModel.findById(reviewId) : await this.findForHotelModerator(reviewId, user);
+    if (!review) throw new NotFoundException('Review not found');
+    if (!review.reply) throw new NotFoundException('This review has no reply');
+    review.reply = null;
+    await review.save();
+    return { message: 'Reply deleted' };
+  }
+
   // HTL-24: public list of a hotel's reviews with average rating
   async listForHotel(hotelId: string, query: PaginationQueryDto) {
     const hotelExists = await this.hotelModel.exists({ _id: hotelId });
@@ -94,8 +123,9 @@ export class ReviewsService {
         .sort(sort)
         .skip((page - 1) * limit)
         .limit(limit)
-        .populate('userId', 'firstName lastName')
-        .lean(),
+        .populate('userId', 'firstName lastName status')
+        .lean()
+        .then((rows) => rows.map(hideDeactivatedAuthor)),
       this.reviewModel.countDocuments(filter),
       this.reviewModel.aggregate<{ avg: number }>([
         { $match: filter },
@@ -112,6 +142,16 @@ export class ReviewsService {
     };
   }
 
+  private async findForHotelModerator(reviewId: string, user: AuthUser) {
+    const review = await this.reviewModel.findById(reviewId);
+    if (!review) throw new NotFoundException('Review not found');
+    if (user.role !== Role.HOTEL_MOD || !user.providerId || review.hotelId.toString() !== String(user.providerId)) {
+      throw new ForbiddenException('Only the moderator of this hotel can reply to its reviews');
+    }
+    if (review.hidden) throw new BadRequestException('This review is hidden by moderation');
+    return review;
+  }
+
   private async findOwned(reviewId: string, user: AuthUser, allowAdmin: boolean) {
     const review = await this.reviewModel.findById(reviewId);
     if (!review) throw new NotFoundException('Review not found');
@@ -121,4 +161,17 @@ export class ReviewsService {
     }
     return review;
   }
+}
+
+/** ACC-12: reviews by a deactivated account stay, but the author is shown as "Deleted user". */
+function hideDeactivatedAuthor<T extends { userId?: unknown }>(review: T): T {
+  const author = review.userId as { _id?: unknown; status?: string } | null;
+  if (author && typeof author === 'object' && author.status === 'DEACTIVATED') {
+    return { ...review, userId: { _id: author._id, firstName: 'Deleted', lastName: 'user' } };
+  }
+  if (author && typeof author === 'object') {
+    const { status: _status, ...rest } = author;
+    return { ...review, userId: rest };
+  }
+  return review;
 }

@@ -25,7 +25,7 @@ export class BudgetSummaryService {
   ) {}
 
   async summary(id: string, currency: string | undefined, user: AuthUser) {
-    const target = currency ?? 'USD';
+    const target = currency ?? 'EGP';
     const itinerary = await this.itineraries.findOwned(id, user);
 
     // 1) MongoDB adds up the amounts per (day, category, currency)

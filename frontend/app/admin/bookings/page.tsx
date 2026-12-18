@@ -15,7 +15,7 @@ type SearchParams = Promise<{ page?: string }>;
 const dateTime = (value: string) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 const money = (value?: number) =>
-  typeof value === 'number' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(value) : '-';
+  typeof value === 'number' ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EGP' }).format(value) : '-';
 
 function details(b: AdminBookingItem) {
   if (b.bookingType === 'FLIGHT') {
@@ -41,7 +41,7 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   } catch (error) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold">Bookings</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Bookings</h1>
         <ErrorState message={error instanceof Error ? error.message : 'Bookings could not be loaded.'} />
       </div>
     );
@@ -50,8 +50,8 @@ export default async function AdminBookingsPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-medium text-blue-700 dark:text-blue-400">ADMIN</p>
-        <h1 className="mt-1 text-2xl font-semibold">Bookings</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-600">ADMIN</p>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight">Bookings</h1>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{data.total} flight and hotel bookings, newest first</p>
       </header>
 

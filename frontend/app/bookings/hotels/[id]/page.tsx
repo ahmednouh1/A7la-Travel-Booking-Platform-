@@ -10,6 +10,11 @@ import { CancelHotelBooking } from './CancelHotelBooking';
 
 export const metadata: Metadata = { title: 'Hotel booking' };
 
+// Module-level so the page component itself stays pure (no Date.now while rendering).
+function holdIsActive(holdExpiresAt?: string | null) {
+  return !!holdExpiresAt && new Date(holdExpiresAt).getTime() > Date.now();
+}
+
 export default async function HotelBookingPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser(['USER']);
   const { id } = await params;
@@ -50,6 +55,14 @@ export default async function HotelBookingPage({ params }: { params: Promise<{ i
           <p className="font-semibold">{paymentStatusMessage(booking)}</p>
           {pending && booking.paymentStatus === 'PENDING' && booking.holdExpiresAt && <p className="mt-1">Room hold expires {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(booking.holdExpiresAt))}.</p>}
         </div>
+        {pending && holdIsActive(booking.holdExpiresAt) && (
+          <Link
+            href={`/checkout?type=hotel&bookingId=${encodeURIComponent(booking._id)}`}
+            className="inline-flex min-h-11 items-center rounded-lg bg-blue-700 shadow-sm px-6 py-3 text-base font-semibold text-white hover:bg-blue-800"
+          >
+            {booking.paymentStatus === 'FAILED' ? 'Try payment again' : 'Pay now'}
+          </Link>
+        )}
       </section>
 
       <section className="grid gap-5 rounded-2xl border border-gray-200 bg-white p-6 text-base text-gray-900 shadow-sm sm:grid-cols-2 sm:p-7 lg:grid-cols-3">
@@ -88,15 +101,20 @@ export default async function HotelBookingPage({ params }: { params: Promise<{ i
         <p className="rounded-xl border border-gray-300 bg-gray-100 p-5 text-base leading-7 text-gray-900">
           Cancelled{booking.cancelledAt && ` on ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(booking.cancelledAt))}`}.
           {booking.cancellationReason && ` Reason: ${booking.cancellationReason}`}
+          {!!booking.refundAmount && ` Refund: ${money(booking.refundAmount)} (${booking.refundPercent}%) to your card.`}
         </p>
       )}
 
-      {pending && (
+      {(pending || booking.bookingStatus === 'CONFIRMED') && (
         <div className="space-y-4">
-          <CancelHotelBooking bookingId={booking._id} />
+          <CancelHotelBooking
+            bookingId={booking._id}
+            confirmed={booking.bookingStatus === 'CONFIRMED'}
+            totalPrice={booking.totalPrice}
+            checkIn={booking.checkIn}
+          />
         </div>
       )}
-      {/* Hamza Hazem: show the refund (GET /refunds/:id) here once confirmed-booking cancellation is supported. */}
     </div>
   );
 }

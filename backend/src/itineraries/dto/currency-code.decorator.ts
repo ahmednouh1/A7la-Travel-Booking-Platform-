@@ -1,14 +1,17 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsString } from 'class-validator';
+import { SUPPORTED_CURRENCIES } from '../../auth/auth.constants';
 
-/** "eur" -> "EUR", and must be exactly 3 letters. */
+/** "eur" -> "EUR", and must be one of the supported currencies (Countries.csv). */
 export const CurrencyCode = (required = true) =>
   applyDecorators(
-    ApiProperty({ example: 'EUR', required }),
+    ApiProperty({ example: 'EUR', required, enum: SUPPORTED_CURRENCIES }),
     ...(required ? [] : [IsOptional()]),
     IsString(),
     Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value)),
-    Matches(/^[A-Z]{3}$/, { message: 'currency must be a 3-letter code such as USD' }),
+    IsIn(SUPPORTED_CURRENCIES, {
+      message: `currency must be one of ${SUPPORTED_CURRENCIES.join(', ')}`,
+    }),
   );

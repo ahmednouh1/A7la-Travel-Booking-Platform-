@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { AuthUser } from '../../common/auth-user.interface';
-import { User } from '../../users/schemas/user.schema';
+import { User, UserStatus } from '../../users/schemas/user.schema';
 import { SearchPublicDto } from '../dto/itinerary.dto';
 import { LIST_FIELDS, WITHOUT_CHILD_IDS } from '../itineraries.constants';
 import { escapeRegExp, paginate, transportCostItineraryMatch } from '../itineraries.helpers';
@@ -20,8 +20,14 @@ export class PublicItinerariesService {
     @InjectModel(User.name) private readonly users: Model<User>,
   ) {}
 
-  search(query: SearchPublicDto) {
-    const conditions: object[] = [{ isPublic: true }];
+  /** ACC-12: public itineraries of deactivated accounts are hidden (owner ids are stored as text or ObjectId). */
+  private async hiddenOwners() {
+    const ids = await this.users.find({ status: UserStatus.DEACTIVATED }).distinct('_id');
+    return [...ids, ...ids.map(String)];
+  }
+
+  async search(query: SearchPublicDto) {
+    const conditions: object[] = [{ isPublic: true }, { owner: { $nin: await this.hiddenOwners() } }];
     if (query.country) conditions.push({ country: contains(query.country) });
     if (query.city) conditions.push({ 'days.city': contains(query.city) });
     if (query.q) {
@@ -32,12 +38,12 @@ export class PublicItinerariesService {
   }
 
   async getOne(id: string) {
-    const itinerary = await this.model.findOne({ _id: id, isPublic: true }).lean();
+    const itinerary = await this.model.findOne({ _id: id, isPublic: true, owner: { $nin: await this.hiddenOwners() } }).lean();
     if (!itinerary) throw new NotFoundException('Public itinerary not found');
 
     const authorId = itinerary.originalAuthor ?? itinerary.owner;
     const [author, transportCosts] = await Promise.all([
-      this.users.findById(authorId, 'firstName lastName').lean(),
+      this.users.findById(authorId, 'firstName lastName status').lean(),
       this.transports.aggregate<TransportCost>([
         { $match: transportCostItineraryMatch(String(itinerary._id)) },
         { $sort: { createdAt: 1 } },
@@ -47,7 +53,7 @@ export class PublicItinerariesService {
     return {
       ...itinerary,
       attribution: {
-        authorName: author ? `${author.firstName} ${author.lastName}`.trim() : null,
+        authorName: !author ? null : author.status === UserStatus.DEACTIVATED ? 'Deleted user' : `${author.firstName} ${author.lastName}`.trim(),
         isClone: Boolean(itinerary.clonedFrom),
       },
       transportCosts,

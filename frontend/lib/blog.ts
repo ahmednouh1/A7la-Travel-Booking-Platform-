@@ -21,11 +21,15 @@ export type PostSummary = {
 
 export type PostImage = { id: string; url: string };
 
+/** BLG-13 (optional): a public itinerary the author attached to the post. */
+export type AttachedItinerary = { id: string; title: string; country: string; startDate: string; daysCount: number };
+
 /** A full post (GET /posts/:id). */
 export type Post = PostSummary & {
   body: string;
   images: PostImage[];
   isHidden: boolean;
+  itinerary?: AttachedItinerary | null;
   updatedAt: string;
 };
 

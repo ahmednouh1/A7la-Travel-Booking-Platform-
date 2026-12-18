@@ -134,6 +134,22 @@ function PostView({ post }: { post: PostPage }) {
       {/* whitespace-pre-wrap keeps the author's line breaks; React escapes the text, so no HTML injection */}
       <div className="whitespace-pre-wrap leading-7">{post.body}</div>
 
+      {post.itinerary && (
+        // BLG-13 (optional): the itinerary the author attached to this post
+        <Link
+          href={`/itineraries/public/${post.itinerary.id}`}
+          className="block rounded-lg border border-blue-200 bg-blue-50 p-4 text-gray-900 hover:border-blue-400"
+        >
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Itinerary from this trip</p>
+          <p className="mt-1 text-lg font-semibold">{post.itinerary.title}</p>
+          <p className="text-sm text-gray-600">
+            {post.itinerary.country} · {post.itinerary.daysCount} day{post.itinerary.daysCount === 1 ? '' : 's'} · starts{' '}
+            {formatDate(post.itinerary.startDate)}
+          </p>
+          <p className="mt-2 text-sm font-medium text-blue-700">View the full itinerary &rarr;</p>
+        </Link>
+      )}
+
       <PostInteractions
         postId={post.id}
         authorId={post.author.id}

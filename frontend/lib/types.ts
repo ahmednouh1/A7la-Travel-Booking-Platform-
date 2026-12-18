@@ -4,6 +4,9 @@ export type PublicUser = {
   email: string;
   firstName: string;
   lastName: string;
+  phone: string | null;
+  preferredCurrency: string;
   role: string;
   status: string;
+  emailVerified?: boolean;
 };

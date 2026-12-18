@@ -6,7 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 
-export const PLATFORM_CURRENCY = 'USD';
+export const PLATFORM_CURRENCY = 'EGP'; // all prices on the platform are in Egyptian pounds
 
 @Injectable()
 export class StripeService {

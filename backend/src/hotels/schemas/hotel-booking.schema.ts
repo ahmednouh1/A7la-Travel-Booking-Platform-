@@ -138,6 +138,13 @@ export class HotelBooking {
     required: false,
   })
   cancellationReason?: string;
+
+  // Cancellation of a CONFIRMED booking: refund by days before check-in (hotel-refund.ts)
+  @Prop({ type: Number, default: 0, min: 0 })
+  refundAmount?: number;
+
+  @Prop({ type: Number, default: 0, min: 0, max: 100 })
+  refundPercent?: number;
 }
 
 export const HotelBookingSchema =

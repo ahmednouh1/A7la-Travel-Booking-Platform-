@@ -6,6 +6,8 @@ export type Review = {
   bookingId: string;
   rating: number;
   comment: string;
+  /** HTL-26 (optional): the hotel's public answer */
+  reply?: { text: string; repliedAt: string } | null;
   createdAt: string;
   updatedAt: string;
 };

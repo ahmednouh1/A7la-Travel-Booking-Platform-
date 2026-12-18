@@ -15,6 +15,7 @@ import { MAX_IMAGES_PER_ITEM } from '../uploads/upload.constants';
 import { CreatePostDto } from './dto/create-post.dto';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { SearchPostsDto } from './dto/search-posts.dto';
+import { AttachItineraryDto } from './dto/attach-itinerary.dto';
 import { AuthorInfo, PostWithAuthor, toPostResponse, toPostSummary } from './post.mapper';
 import { Comment, CommentDocument } from './schemas/comment.schema';
 import { Like, LikeDocument } from './schemas/like.schema';
@@ -123,6 +124,15 @@ export class PostsService {
       { publishedAt: -1 },
       query,
     );
+        // BLG-12 + ITN-20: the author's public itineraries.
+    // Looked up by model name (like attachItinerary) so blog does not import the itineraries module.
+    const itineraries = await this.connection
+      .model('Itinerary')
+      // owner is saved as a text id by the itineraries module, so match both forms
+      .find({ owner: { $in: [author._id, author._id.toString()] }, isPublic: true })
+      .select('title')
+      .sort({ updatedAt: -1 })
+      .lean<{ _id: Types.ObjectId; title: string }[]>();
 
     return {
       author: {
@@ -131,7 +141,7 @@ export class PostsService {
         joinedAt: author.createdAt,
       },
       posts,
-      itineraries: [], // TODO: Ahmed's findPublicByOwner(authorId) once ITN is merged
+      itineraries: itineraries.map((it) => ({ id: it._id.toString(), title: it.title })),
     };
   }
 
@@ -149,6 +159,35 @@ export class PostsService {
       if (dto.status === PostStatus.PUBLISHED && !post.publishedAt) {
         post.publishedAt = new Date(); // first time it is published
       }
+    }
+
+    await post.save();
+    return this.getResponse(id);
+  }
+
+  // ---------------------------------------------------------------
+  // BLG-13 (optional): attach one of my PUBLIC itineraries to my post, or detach it (null).
+  // Public only, because the post is public: readers must be able to open the itinerary.
+  // ---------------------------------------------------------------
+  async attachItinerary(id: string, userId: string, dto: AttachItineraryDto) {
+    const post = await this.getOwnPost(id, userId);
+
+    if (dto.itineraryId === null) {
+      post.itineraryId = null;
+    } else {
+      const itinerary = await this.connection
+        .model('Itinerary')
+        .findById(dto.itineraryId)
+        .select('owner isPublic')
+        .lean<{ owner: Types.ObjectId; isPublic: boolean } | null>();
+      if (!itinerary) throw new NotFoundException('Itinerary not found');
+      if (itinerary.owner.toString() !== userId) {
+        throw new ForbiddenException('You can only attach your own itineraries (BLG-13)');
+      }
+      if (!itinerary.isPublic) {
+        throw new BadRequestException('Make the itinerary public first, so readers of the post can open it (BLG-13)');
+      }
+      post.itineraryId = new Types.ObjectId(dto.itineraryId);
     }
 
     await post.save();
@@ -286,6 +325,7 @@ export class PostsService {
     return this.postModel
       .findById(id)
       .populate<{ authorId: AuthorInfo }>('authorId', AUTHOR_FIELDS)
+      .populate({ path: 'itineraryId', select: 'title country startDate isPublic days._id' }) // BLG-13
       .lean<PostWithAuthor>();
   }
 

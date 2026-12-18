@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api-error';
 import { getSession } from '@/lib/session';
 import { getAirports } from '@/lib/flights.server';
 import {
-  airlineIdOf, cabinLabel, cityLabel, dateAt, dayShift, duration, money, timeAt, zoneName,
+  airlineIdOf, cabinLabel, describeRefund, cityLabel, dateAt, dayShift, duration, money, timeAt, zoneName,
   type Airline, type Airport, type Flight,
 } from '@/lib/flights';
 import { ErrorState } from '@/components/ErrorState';
@@ -62,7 +62,7 @@ async function FlightDetails({ params }: Props) {
       <BackLink />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-3xl font-bold tracking-tight">
             {from ? cityLabel(from.cityId) : flight.departureAirportCode} &rarr; {to ? cityLabel(to.cityId) : flight.arrivalAirportCode}
           </h1>
           <p className="text-sm text-gray-500">
@@ -76,11 +76,19 @@ async function FlightDetails({ params }: Props) {
         </div>
       </header>
 
-      <section className="grid gap-4 rounded-md border p-5 sm:grid-cols-3" aria-label="Schedule">
+      <section className="grid gap-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:grid-cols-3" aria-label="Schedule">
         <Stop label="Departure" iso={flight.departureAt} airport={from} code={flight.departureAirportCode} />
         <div className="self-center text-center text-sm text-gray-500">
           <p>{duration(flight.departureAt, flight.arrivalAt)}</p>
-          <div className="my-1 border-t" />
+          <div className="my-2 flex items-center text-blue-600" aria-hidden="true">
+            <span className="flex-1 border-t-2 border-dashed border-gray-300" />
+            <span className="mx-2 rounded-full bg-blue-50 p-1.5 ring-1 ring-blue-100">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" transform="rotate(90 12 12)" />
+              </svg>
+            </span>
+            <span className="flex-1 border-t-2 border-dashed border-gray-300" />
+          </div>
           <p>Direct{shift > 0 ? ` · arrives +${shift} day` : ''}</p>
         </div>
         <Stop label="Arrival" iso={flight.arrivalAt} airport={to} code={flight.arrivalAirportCode} />
@@ -90,9 +98,9 @@ async function FlightDetails({ params }: Props) {
         <h2 id="cabins-title" className="text-lg font-semibold">
           Cabins
         </h2>
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-gray-600 dark:bg-gray-900">
+            <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
               <tr>
                 <th className="p-3">Cabin</th>
                 <th className="p-3">Price per passenger</th>
@@ -115,27 +123,26 @@ async function FlightDetails({ params }: Props) {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1 rounded-md border p-4 text-sm">
-          <h2 className="font-semibold">Baggage</h2>
+        <div className="space-y-1.5 rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-700 shadow-sm">
+          <h2 className="mb-2 flex items-center gap-2 font-semibold text-gray-900">
+            <span className="rounded-lg bg-amber-50 p-1.5 text-amber-700 ring-1 ring-amber-100" aria-hidden="true">🧳</span> Baggage
+          </h2>
           <p>Cabin bag: {baggage.cabinBaggageKg ?? 0} kg</p>
           <p>Checked bag: {baggage.checkedBaggageKg ?? 0} kg included</p>
           <p>Extra baggage: {money(Number(baggage.extraBaggagePrice ?? 0))} per bag</p>
         </div>
-        <div className="space-y-1 rounded-md border p-4 text-sm">
-          <h2 className="font-semibold">Cancellation</h2>
-          {cancellation.refundable ? (
-            <>
-              <p>Refundable if cancelled at least {cancellation.deadlineHours ?? 0} hours before departure.</p>
-              <p>Cancellation fee: {money(Number(cancellation.fee ?? 0))}</p>
-            </>
-          ) : (
-            <p>Non-refundable: no refund after payment.</p>
-          )}
+        <div className="space-y-1.5 rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-700 shadow-sm">
+          <h2 className="mb-2 flex items-center gap-2 font-semibold text-gray-900">
+            <span className="rounded-lg bg-blue-50 p-1.5 text-blue-700 ring-1 ring-blue-100" aria-hidden="true">↩︎</span> Cancellation and refunds
+          </h2>
+          {describeRefund(cancellation).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
         </div>
       </section>
 
       {bookable && canBook ? (
-        <Link href={`/flights/${flight._id}/book`} className="inline-block rounded-md bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700">
+        <Link href={`/flights/${flight._id}/book`} className="inline-block rounded-lg bg-amber-400 px-8 py-3 text-sm font-bold text-gray-950 shadow-sm transition hover:bg-amber-300">
           {user ? 'Book this flight' : 'Log in to book'}
         </Link>
       ) : (

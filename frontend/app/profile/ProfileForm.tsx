@@ -8,11 +8,12 @@ import { z } from 'zod';
 import { apiClient } from '@/lib/api.client';
 import { ApiError } from '@/lib/api-error';
 import type { PublicUser } from '@/lib/types';
-import { nameSchema } from '@/lib/validation';
+import { CURRENCIES, nameSchema, phoneSchema } from '@/lib/validation';
 import { ErrorState } from '@/components/ErrorState';
 import { FormField, inputClass } from '@/components/FormField';
+import { EmailStatus } from './EmailStatus';
 
-const schema = z.object({ firstName: nameSchema, lastName: nameSchema });
+const schema = z.object({ firstName: nameSchema, lastName: nameSchema, phone: phoneSchema, preferredCurrency: z.enum(CURRENCIES) });
 type ProfileValues = z.infer<typeof schema>;
 
 const ROLE_LABELS: Record<string, string> = {
@@ -33,7 +34,12 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
     formState: { errors, isSubmitting, isDirty },
   } = useForm<ProfileValues>({
     resolver: zodResolver(schema),
-    defaultValues: { firstName: profile.firstName, lastName: profile.lastName },
+    defaultValues: {
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      phone: profile.phone ?? '',
+      preferredCurrency: (profile.preferredCurrency ?? 'EGP') as ProfileValues['preferredCurrency'],
+    },
   });
 
   async function onSubmit(values: ProfileValues) {
@@ -41,7 +47,12 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
     setSaved(false);
     try {
       const updated = await apiClient<PublicUser>('/users/me', { method: 'PATCH', body: values });
-      reset({ firstName: updated.firstName, lastName: updated.lastName });
+      reset({
+        firstName: updated.firstName,
+        lastName: updated.lastName,
+        phone: updated.phone ?? '',
+        preferredCurrency: (updated.preferredCurrency ?? 'EGP') as ProfileValues['preferredCurrency'],
+      });
       setSaved(true);
       router.refresh();
     } catch (error) {
@@ -55,7 +66,10 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div>
           <dt className="text-gray-500">Email</dt>
-          <dd>{profile.email}</dd>
+          <dd>
+            {profile.email}
+            <EmailStatus verified={profile.emailVerified !== false} />
+          </dd>
         </div>
         <div>
           <dt className="text-gray-500">Account type</dt>
@@ -70,11 +84,23 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
           <input id="lastName" className={inputClass} {...register('lastName')} />
         </FormField>
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <FormField label="Phone number (optional)" htmlFor="phone" error={errors.phone?.message}>
+          <input id="phone" type="tel" autoComplete="tel" placeholder="+20 100 123 4567" className={inputClass} {...register('phone')} />
+        </FormField>
+        <FormField label="Preferred currency" htmlFor="preferredCurrency" error={errors.preferredCurrency?.message}>
+          <select id="preferredCurrency" className={inputClass} {...register('preferredCurrency')}>
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </FormField>
+      </div>
       <div className="flex items-center gap-3">
         <button
           type="submit"
           disabled={isSubmitting || !isDirty}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
         >
           {isSubmitting ? 'Saving...' : 'Save changes'}
         </button>

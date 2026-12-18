@@ -1,5 +1,7 @@
 ﻿import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PageHeader } from '@/components/PageHeader';
+import { TripCover } from '@/components/itineraries/TripCover';
 import { Suspense } from 'react';
 import { requireUser } from '@/lib/auth';
 import { apiServer } from '@/lib/api.server';
@@ -17,7 +19,7 @@ export const metadata: Metadata = { title: 'My itineraries' };
 export default function ItinerariesPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">My itineraries</h1>
+      <PageHeader eyebrow="Plan your trips" title="My itineraries" description="Plan day by day, attach your bookings, track the budget, then share it or download it as a PDF." />
       <CreateItineraryForm />
       <Suspense fallback={<Loading label="Loading your itineraries..." />}>
         <ItineraryList searchParams={searchParams} />
@@ -45,17 +47,15 @@ async function ItineraryList({ searchParams }: { searchParams: Promise<{ page?: 
     <>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data.items.map((trip) => (
-          <li key={trip._id} className="rounded-md border p-4">
-            <Link href={`/itineraries/${trip._id}`} className="block space-y-1">
-              <h2 className="font-semibold">{trip.title}</h2>
-              <p className="text-sm text-gray-500">
-                {trip.country} - starts {new Date(trip.startDate).toLocaleDateString()}
-              </p>
-              <span className="inline-block rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                {trip.isPublic ? 'Public' : 'Private'}
-              </span>
+          <li key={trip._id} className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
+            <Link href={`/itineraries/${trip._id}`} className="block flex-1">
+              <TripCover title={trip.title} country={trip.country} badge={trip.isPublic ? '🌍 Public' : '🔒 Private'} />
+              <div className="space-y-1 p-4">
+                <h2 className="text-lg font-bold group-hover:text-blue-700">{trip.title}</h2>
+                <p className="text-sm text-gray-500">📅 Starts {new Date(trip.startDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
+              </div>
             </Link>
-            <div className="mt-3 flex justify-end">
+            <div className="flex justify-end border-t border-gray-100 px-4 py-3">
               <DeleteItineraryButton itineraryId={trip._id} title={trip.title} />
             </div>
           </li>

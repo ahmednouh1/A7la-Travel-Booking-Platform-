@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
@@ -16,10 +17,15 @@ import { Airline, AirlineDocument } from '../flights/schemas/airline.schema';
 import { Flight, FlightDocument } from '../flights/schemas/flight.schema';
 import { RefundsService } from '../payments/refunds.service';
 import { BookingType } from '../payments/booking-type.enum';
+import { calculateRefundAmount, calculateRefundPercent, CancellationTier, daysUntil } from '../payments/refund-policy.util';
+import { NotificationsService } from '../notifications/notifications.service';
 
 // userId may be stored as an ObjectId or as a string (schema type resolves to Mixed), so match both forms
 const sameUser = (userId: string) => ({ $in: [userId, new Types.ObjectId(userId)] as any[] });
+// A traveler needs at least this long between landing and the next take-off (FLT overlap rule)
+export const MIN_CONNECTION_MINUTES = 60;
 import { CreateFlightBookingDto } from './dto/create-flight-booking.dto';
+import { checkPassengers } from './passenger-rules';
 import { CreateFlightHoldDto } from './dto/create-flight-hold.dto';
 import {
   FlightBooking,
@@ -33,7 +39,7 @@ export class FlightBookingsService {
   // The hold duration can be changed without changing code.
   private readonly holdDurationMinutes = Math.max(
     1,
-    Number(process.env.FLIGHT_HOLD_DURATION_MINUTES ?? 15) || 15,
+    Number(process.env.FLIGHT_HOLD_DURATION_MINUTES ?? 10) || 10,
   );
 
   constructor(
@@ -47,6 +53,8 @@ export class FlightBookingsService {
     private readonly connection: Connection,
     @Inject(forwardRef(() => RefundsService))
     private readonly refunds: RefundsService,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
 
   async createHold(dto: CreateFlightHoldDto, user: AuthUser) {
@@ -71,7 +79,6 @@ export class FlightBookingsService {
           'Flight or cabin unavailable, or not enough seats',
         );
       }
-
       const airline = await this.airlines
         .findById(target.airlineId)
         .select('isActive')
@@ -131,10 +138,78 @@ export class FlightBookingsService {
     };
   }
 
+  /**
+   * One person cannot be on two flights at the same time. Refuse passenger details when a passport
+   * is already on an active booking (CONFIRMED, or PENDING_PAYMENT whose hold has not expired),
+   * by any account, for a flight whose time overlaps this one or is less than MIN_CONNECTION_MINUTES
+   * away from it. This also covers the same person on the same flight twice.
+   */
+  async assertPassengersFree(
+    passports: string[],
+    target: { _id: unknown; departureAt: Date; arrivalAt: Date },
+    holdId: Types.ObjectId,
+    now: Date,
+  ) {
+    const gapMs = MIN_CONNECTION_MINUTES * 60_000;
+    const nearby = await this.flights
+      .find({
+        status: { $ne: 'CANCELLED' },
+        departureAt: { $lt: new Date(target.arrivalAt.getTime() + gapMs) },
+        arrivalAt: { $gt: new Date(target.departureAt.getTime() - gapMs) },
+      })
+      .select('flightNumber departureAirportCode arrivalAirportCode departureAt arrivalAt')
+      .lean();
+    if (!nearby.length) return;
+
+    const clash = await this.bookings
+      .findOne({
+        _id: { $ne: holdId },
+        flightId: { $in: nearby.flatMap((f) => [f._id, String(f._id)]) as any[] },
+        'passengers.passportNumber': { $in: passports },
+        $or: [
+          { status: FlightBookingStatus.CONFIRMED },
+          { status: FlightBookingStatus.PENDING_PAYMENT, holdExpiresAt: { $gt: now } },
+        ],
+      })
+      .select('flightId passengers')
+      .lean<{ flightId: unknown; passengers: { firstName: string; lastName: string; passportNumber: string }[] }>();
+    if (!clash) return;
+
+    const flight = nearby.find((f) => String(f._id) === String(clash.flightId))!;
+    const person = clash.passengers.find((p) => passports.includes(p.passportNumber));
+    const name = person ? `${person.firstName} ${person.lastName} (passport ${person.passportNumber})` : 'A passenger';
+    const when = (d: Date) => d.toISOString().slice(0, 16).replace('T', ' ');
+    const other = `flight ${flight.flightNumber} (${flight.departureAirportCode} → ${flight.arrivalAirportCode}, ${when(flight.departureAt)}–${when(flight.arrivalAt)} UTC)`;
+    if (String(flight._id) === String(target._id)) {
+      throw new ConflictException(`${name} is already booked on this flight.`);
+    }
+    const overlaps = flight.departureAt < target.arrivalAt && flight.arrivalAt > target.departureAt;
+    throw new ConflictException(
+      overlaps
+        ? `${name} is already booked on ${other}, which is in the air at the same time. One person cannot be on two flights at once.`
+        : `${name} is already booked on ${other}, less than ${MIN_CONNECTION_MINUTES} minutes from this flight. ` +
+          'Leave at least 1 hour between landing and the next flight.',
+    );
+  }
+
   async createBooking(dto: CreateFlightBookingDto, user: AuthUser) {
     if (!Types.ObjectId.isValid(dto.holdId)) {
       throw new BadRequestException('Invalid hold id');
     }
+    const now = new Date();
+    const hold = await this.bookings.findOne({ _id: dto.holdId, userId: sameUser(user.userId) });
+    if (!hold) throw new NotFoundException('Flight hold not found');
+    if (hold.passengerCount !== dto.passengers.length) {
+      throw new BadRequestException('Passenger details count must match the held seat count');
+    }
+    if (hold.status !== FlightBookingStatus.HELD || !hold.holdExpiresAt || hold.holdExpiresAt <= now) {
+      throw new ConflictException('This hold is no longer active or has already been used');
+    }
+    const target = await this.flights.findById(hold.flightId).select('departureAt arrivalAt').lean();
+    if (!target) throw new NotFoundException('Flight not found');
+    const passengers = checkPassengers(dto.passengers, target.departureAt, now);
+    await this.assertPassengersFree(passengers.map((p) => p.passportNumber), target, hold._id, now);
+
     const booking = await this.bookings.findOneAndUpdate(
       {
         _id: dto.holdId,
@@ -145,7 +220,7 @@ export class FlightBookingsService {
       },
       {
         $set: {
-          passengers: dto.passengers.map((passenger) => ({
+          passengers: passengers.map((passenger) => ({
             ...passenger,
             dateOfBirth: new Date(passenger.dateOfBirth),
             baggage: {
@@ -160,11 +235,7 @@ export class FlightBookingsService {
       { new: true, runValidators: true },
     );
     if (!booking) {
-      const hold = await this.bookings.findOne({ _id: dto.holdId, userId: sameUser(user.userId) });
-      if (!hold) throw new NotFoundException('Flight hold not found');
-      if (hold.passengerCount !== dto.passengers.length) {
-        throw new BadRequestException('Passenger details count must match the held seat count');
-      }
+      // the hold expired or was used between the checks above and this update
       throw new ConflictException('This hold is no longer active or has already been used');
     }
     return {
@@ -198,6 +269,8 @@ export class FlightBookingsService {
       ticketType: 'E-TICKET',
       bookingReference: booking.bookingReference,
       passengerNames: booking.passengers.map((p) => `${p.firstName} ${p.lastName}`),
+      // FLT-28 (optional): the chosen seat of each passenger, or null
+      passengerSeats: booking.passengers.map((p) => ({ name: `${p.firstName} ${p.lastName}`, seat: p.seat ?? null })),
       cabin: booking.cabin,
       passengerCount: booking.passengerCount,
       agreedPrice: booking.agreedPrice,
@@ -246,8 +319,8 @@ export class FlightBookingsService {
     return this.cancelAndRefund(id);
   }
 
-  private async cancelAndRefund(id: string) {
-    const cancelled = await this.cancelById(id);
+  private async cancelAndRefund(id: string, byAirline = false) {
+    const cancelled = await this.cancelById(id, byAirline);
     if (cancelled.refundAmount > 0) {
       try {
         const refund = await this.refunds.issueForBooking(
@@ -275,7 +348,55 @@ export class FlightBookingsService {
     return { ...cancelled.toObject(), refund: null };
   }
 
-  private async cancelById(id: string) {
+  /**
+   * FLT-06: the airline cancelled the flight. Every active booking on it is cancelled; confirmed
+   * ones get a full refund whatever the policy says, and each traveler gets an in-app notification.
+   */
+  async cancelForFlight(flightId: string, flightLabel: string) {
+    const active = await this.bookings
+      .find({
+        flightId: { $in: [flightId, new Types.ObjectId(flightId)] as any[] },
+        status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
+      })
+      .select('_id userId status bookingReference')
+      .lean();
+    let cancelled = 0;
+    for (const b of active) {
+      try {
+        const result = (await this.cancelAndRefund(String(b._id), true)) as { refundAmount?: number };
+        cancelled += 1;
+        const message =
+          b.status === FlightBookingStatus.CONFIRMED
+            ? `The airline cancelled flight ${flightLabel}. Your booking ${b.bookingReference} is cancelled and fully refunded (${result.refundAmount ?? 0} EGP).`
+            : `The airline cancelled flight ${flightLabel}. Your unpaid booking ${b.bookingReference} was released.`;
+        await this.notifications?.create(String(b.userId), 'FLIGHT_CANCELLED', message);
+      } catch (error) {
+        this.logger.error(`Could not cancel booking ${String(b._id)} of cancelled flight ${flightId}: ${String(error)}`);
+      }
+    }
+    return { bookingsCancelled: cancelled };
+  }
+
+  /** In-app notification to everyone holding an active booking on the flight (e.g. schedule change). */
+  async notifyFlightPassengers(flightId: string, type: string, message: string) {
+    const userIds = await this.bookings.distinct('userId', {
+      flightId: { $in: [flightId, new Types.ObjectId(flightId)] as any[] },
+      status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.PENDING_PAYMENT] },
+    });
+    await Promise.all(userIds.map((u) => this.notifications?.create(String(u), type, message)));
+    return userIds.length;
+  }
+
+  async hasActiveBookings(flightId: string) {
+    return Boolean(
+      await this.bookings.exists({
+        flightId: { $in: [flightId, new Types.ObjectId(flightId)] as any[] },
+        status: { $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT] },
+      }),
+    );
+  }
+
+  private async cancelById(id: string, byAirline = false) {
     const session = await this.connection.startSession();
     const cancellationResult: { booking: FlightBookingDocument | null } = { booking: null };
     try {
@@ -290,26 +411,53 @@ export class FlightBookingsService {
         if (wasConfirmed) {
           const flight = await this.flights.findById(booking.flightId).session(session);
           if (!flight) throw new NotFoundException('Flight not found');
-          const airline = await this.airlines.findById(flight.airlineId).session(session);
-          const policy = (airline?.cancellationPolicy ?? {}) as Record<string, unknown>;
-          const refundable = policy.refundable === true;
-          const deadlineHours = Number(policy.deadlineHours ?? 0);
-          const fee = Number(policy.fee ?? 0);
-          const deadline = new Date(flight.departureAt.getTime() - deadlineHours * 3_600_000);
-          const eligibleForRefund = refundable && new Date() <= deadline;
-          booking.refundAmount = eligibleForRefund
-            ? Math.max(0, booking.agreedPrice - fee)
-            : 0;
-          booking.cancellationPolicySnapshot = {
-            ...policy,
-            evaluatedAt: new Date(),
-            deadline,
-            eligibleForRefund,
-          };
+          const now = new Date();
+          if (!byAirline && flight.departureAt.getTime() <= now.getTime()) {
+            throw new BadRequestException('This flight has already departed, so the booking can no longer be cancelled');
+          }
+          if (byAirline) {
+            // the airline cancelled the flight: the traveler gets everything back
+            booking.refundAmount = booking.agreedPrice;
+            booking.cancellationPolicySnapshot = { reason: 'FLIGHT_CANCELLED_BY_AIRLINE', evaluatedAt: now, refundPercent: 100 };
+          } else {
+            const airline = await this.airlines.findById(flight.airlineId).session(session);
+            const policy = (airline?.cancellationPolicy ?? {}) as Record<string, unknown>;
+            const refundable = policy.refundable === true;
+            const tiers = Array.isArray(policy.tiers) ? (policy.tiers as CancellationTier[]) : [];
+            const deadlineHours = Number(policy.deadlineHours ?? 0);
+            const fee = Number(policy.fee ?? 0);
+            const deadline = new Date(flight.departureAt.getTime() - deadlineHours * 3_600_000);
+            let refundPercent: number;
+            if (!refundable) refundPercent = 0;
+            else if (tiers.length) {
+              // official tiers by days before departure (7d 100%, 3d 50%, 1d 20%, else 0%)
+              refundPercent = calculateRefundPercent(tiers, daysUntil(flight.departureAt, now));
+            } else refundPercent = now <= deadline ? -1 : 0; // -1: price minus fee
+            booking.refundAmount =
+              refundPercent === -1
+                ? Math.max(0, booking.agreedPrice - fee)
+                : calculateRefundAmount(booking.agreedPrice, refundPercent);
+            booking.cancellationPolicySnapshot = {
+              ...policy,
+              evaluatedAt: now,
+              deadline,
+              refundPercent: refundPercent === -1 ? undefined : refundPercent,
+              eligibleForRefund: booking.refundAmount > 0,
+            };
+          }
         } else if (![FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT].includes(booking.status)) {
           throw new BadRequestException('This booking cannot be cancelled');
         }
 
+        // FLT-27: seats reserved for an unpaid flight change go back too
+        if (booking.pendingChange) {
+          await this.flights.updateOne(
+            { _id: booking.pendingChange.flightId, 'cabins.cabinId': booking.pendingChange.cabinId },
+            { $inc: { 'cabins.$.availableSeats': booking.passengerCount } },
+            { session },
+          );
+          booking.pendingChange = null;
+        }
         const flightUpdate = await this.flights.updateOne(
           { _id: booking.flightId, 'cabins.cabinId': booking.cabinId },
           { $inc: { 'cabins.$.availableSeats': booking.passengerCount } },

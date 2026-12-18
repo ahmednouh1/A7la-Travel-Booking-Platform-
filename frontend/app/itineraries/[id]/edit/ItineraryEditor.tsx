@@ -15,7 +15,7 @@ import { HotelSearch } from './HotelSearch';
 import { BookingAttachment } from './BookingAttachment';
 
 const smallButton = 'rounded-md border px-3 py-1 text-sm hover:bg-gray-100 hover:text-black disabled:opacity-40';
-const primary = 'rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50';
+const primary = 'rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50';
 
 /** What the user asked to delete, waiting for confirmation. */
 type Pending = { title: string; message: string; path: string } | null;
@@ -118,7 +118,7 @@ export function ItineraryEditor({ trip }: { trip: Itinerary }) {
   return (
     <div className="space-y-8">
       <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Edit: {trip.title}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Edit: {trip.title}</h1>
         <Link href={`/itineraries/${trip._id}`} className={smallButton}>
           Done
         </Link>
@@ -130,7 +130,7 @@ export function ItineraryEditor({ trip }: { trip: Itinerary }) {
         </p>
       )}
 
-      <form key={trip.title + trip.startDate} onSubmit={saveSettings} className="space-y-3 rounded-md border p-4">
+      <form key={trip.title + trip.startDate} onSubmit={saveSettings} className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="font-semibold">Settings</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <input name="title" defaultValue={trip.title} required maxLength={120} aria-label="Title" className={inputClass} />
@@ -243,7 +243,7 @@ function DayEditor({
   }
 
   return (
-    <div className="space-y-3 rounded-md border p-4">
+    <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {editing ? (
           <form onSubmit={saveDay} className="flex flex-1 flex-wrap gap-2">
@@ -339,7 +339,7 @@ function ActivityEditor({
   }
 
   return (
-    <li className="space-y-2 rounded-md border p-3">
+    <li className="space-y-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
       {editing ? (
         <form onSubmit={saveActivity} className="grid gap-2 sm:grid-cols-2">
           <input name="title" required maxLength={120} defaultValue={activity.title} aria-label="Activity title" className={inputClass} />

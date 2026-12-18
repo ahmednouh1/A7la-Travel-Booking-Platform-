@@ -1,5 +1,5 @@
 export function StatusBadge({ status }: { status: string }) {
   const style =
-    status === 'CANCELLED' ? 'bg-red-100 text-red-800' : status === 'DELAYED' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800';
-  return <span className={`rounded px-2 py-0.5 text-xs font-medium ${style}`}>{status.charAt(0) + status.slice(1).toLowerCase()}</span>;
+    status === 'CANCELLED' ? 'bg-red-50 text-red-700 ring-red-600/20' : status === 'DELAYED' ? 'bg-amber-50 text-amber-800 ring-amber-600/20' : 'bg-green-50 text-green-700 ring-green-600/20';
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${style}`}>{status.charAt(0) + status.slice(1).toLowerCase()}</span>;
 }

@@ -17,7 +17,7 @@ const categories = [
   { value: 'activities', label: 'Activities' },
 ] as const;
 
-const currencies = ['USD', 'EUR', 'GBP', 'EGP', 'SAR', 'AED'];
+const currencies = ['USD', 'EUR', 'GBP', 'EGP', 'SAR', 'AED', 'JPY'];
 const transportModes: { value: TransportMode; label: string }[] = [
   { value: 'flight', label: 'Flight' },
   { value: 'train', label: 'Train' },
@@ -27,7 +27,7 @@ const transportModes: { value: TransportMode; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 const buttonClass = 'rounded-md border px-3 py-1 text-sm hover:bg-gray-100 hover:text-black disabled:opacity-40';
-const primaryClass = 'rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50';
+const primaryClass = 'rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50';
 const errorMessage = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
 const textValue = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
@@ -39,7 +39,7 @@ type TransportFormValues = Pick<TransportCost, 'fromCity' | 'toCity' | 'mode' | 
 
 export function BudgetPlanner({ itineraryId, days }: Props) {
   const router = useRouter();
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState('EGP');
   const [summary, setSummary] = useState<BudgetSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -137,7 +137,7 @@ export function BudgetPlanner({ itineraryId, days }: Props) {
           <EmptyState title="Add a day before budgeting" hint="Budget entries belong to a specific itinerary day." />
         ) : (
           days.map((day) => (
-            <div key={day._id} className="space-y-3 rounded-md border p-4">
+            <div key={day._id} className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
               <h4 className="font-medium">
                 Day {day.dayNumber}: {day.city}
               </h4>
@@ -180,7 +180,7 @@ export function BudgetPlanner({ itineraryId, days }: Props) {
         ) : (
           <ul className="space-y-2">
             {transportCosts.map((cost) => (
-              <li key={cost._id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+              <li key={cost._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
                 <div className="text-sm">
                   <p className="font-medium">{cost.fromCity} to {cost.toCity} · {cost.mode}</p>
                   <p className="text-gray-600">
@@ -218,7 +218,7 @@ export function BudgetPlanner({ itineraryId, days }: Props) {
         />
       </section>
 
-      <section className="space-y-4 rounded-md border p-4">
+      <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-semibold">Budget summary</h3>
           <label className="flex items-center gap-2 text-sm">
@@ -430,7 +430,7 @@ function TransportCostForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-2 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-3">
+    <form onSubmit={submit} className="grid gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
       <h4 className="font-medium sm:col-span-2 lg:col-span-3">{cost ? 'Edit transport cost' : 'Add transport cost'}</h4>
       <input name="fromCity" required maxLength={80} defaultValue={cost?.fromCity ?? ''} placeholder="From city" aria-label="From city" className={inputClass} />
       <input name="toCity" required maxLength={80} defaultValue={cost?.toCity ?? ''} placeholder="To city" aria-label="To city" className={inputClass} />
@@ -456,8 +456,8 @@ function CurrencyInput({ defaultValue }: { defaultValue?: string }) {
       minLength={3}
       maxLength={3}
       pattern="[A-Za-z]{3}"
-      defaultValue={defaultValue ?? 'USD'}
-      placeholder="Currency (e.g. USD)"
+      defaultValue={defaultValue ?? 'EGP'}
+      placeholder="Currency (e.g. EGP)"
       aria-label="Currency code"
       className={inputClass}
     />

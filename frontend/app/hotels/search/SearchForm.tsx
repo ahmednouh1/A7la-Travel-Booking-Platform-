@@ -1,4 +1,4 @@
-import { inputCls, primaryBtn, todayISO } from '@/lib/hotels';
+import { inputCls, todayISO } from '@/lib/hotels';
 
 type Values = Record<'destination' | 'checkIn' | 'checkOut' | 'guests' | 'minPrice' | 'maxPrice' | 'amenities' | 'sortBy' | 'sortOrder', string>;
 
@@ -7,7 +7,7 @@ export function SearchForm({ values }: { values: Values }) {
   const label = 'mb-2 block text-base font-semibold text-gray-900';
   const field = `${inputCls} text-gray-900 placeholder:text-gray-500`;
   return (
-    <form method="get" action="/hotels/search" className="w-full min-w-0 max-w-[calc(100vw_-_6rem)] space-y-6 rounded-2xl border border-gray-200 bg-white p-6 text-gray-900 shadow-sm sm:max-w-full sm:p-7">
+    <form method="get" action="/hotels/search" className="w-full min-w-0 max-w-[calc(100vw_-_6rem)] space-y-6 rounded-2xl border border-gray-200 bg-white p-6 text-gray-900 shadow-xl shadow-gray-900/10 sm:max-w-full sm:p-7">
       <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0 lg:col-span-1">
           <label className={label} htmlFor="destination">Destination</label>
@@ -30,11 +30,11 @@ export function SearchForm({ values }: { values: Values }) {
         <summary className="cursor-pointer font-semibold text-blue-800 hover:text-blue-900">Filters and sorting</summary>
         <div className="mt-4 grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
           <div className="min-w-0">
-            <label className={label} htmlFor="minPrice">Min nightly price ($)</label>
+            <label className={label} htmlFor="minPrice">Min nightly price (EGP)</label>
             <input id="minPrice" name="minPrice" type="number" min={0} step={1} defaultValue={values.minPrice} className={field} />
           </div>
           <div className="min-w-0">
-            <label className={label} htmlFor="maxPrice">Max nightly price ($)</label>
+            <label className={label} htmlFor="maxPrice">Max nightly price (EGP)</label>
             <input id="maxPrice" name="maxPrice" type="number" min={0} step={1} defaultValue={values.maxPrice} className={field} />
           </div>
           <div className="min-w-0">
@@ -57,7 +57,7 @@ export function SearchForm({ values }: { values: Values }) {
           </div>
         </div>
       </details>
-      <button type="submit" className={primaryBtn}>Search</button>
+      <button type="submit" className="inline-flex min-h-12 items-center justify-center rounded-lg bg-amber-400 px-8 text-base font-bold text-gray-950 shadow-sm transition hover:bg-amber-300">Search</button>
     </form>
   );
 }
