@@ -124,6 +124,15 @@ export class PostsService {
       { publishedAt: -1 },
       query,
     );
+        // BLG-12 + ITN-20: the author's public itineraries.
+    // Looked up by model name (like attachItinerary) so blog does not import the itineraries module.
+    const itineraries = await this.connection
+      .model('Itinerary')
+      // owner is saved as a text id by the itineraries module, so match both forms
+      .find({ owner: { $in: [author._id, author._id.toString()] }, isPublic: true })
+      .select('title')
+      .sort({ updatedAt: -1 })
+      .lean<{ _id: Types.ObjectId; title: string }[]>();
 
     return {
       author: {
@@ -132,7 +141,7 @@ export class PostsService {
         joinedAt: author.createdAt,
       },
       posts,
-      itineraries: [], // TODO: Ahmed's findPublicByOwner(authorId) once ITN is merged
+      itineraries: itineraries.map((it) => ({ id: it._id.toString(), title: it.title })),
     };
   }
 
