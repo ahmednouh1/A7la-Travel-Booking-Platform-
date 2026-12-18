@@ -21,14 +21,14 @@ export default function BlogPage({ searchParams }: { searchParams: SearchParams 
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Travel blog</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Travel blog</h1>
           <p className="text-sm text-gray-500">Stories and tips from other travellers.</p>
         </div>
         <div className="flex gap-2 text-sm">
           <Link href="/blog/mine" className="rounded-md border px-3 py-2 hover:bg-gray-100">
             My posts
           </Link>
-          <Link href="/blog/new" className="rounded-md bg-blue-600 px-3 py-2 text-white hover:bg-blue-700">
+          <Link href="/blog/new" className="rounded-lg bg-blue-600 shadow-sm px-3 py-2 text-white hover:bg-blue-700">
             Write a post
           </Link>
         </div>

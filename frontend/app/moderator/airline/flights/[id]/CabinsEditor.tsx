@@ -54,7 +54,7 @@ function CabinRow({ flightId, cabin }: { flightId: string; cabin: Cabin }) {
   }
 
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-md border p-3 text-sm">
+    <div className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm text-sm">
       <div className="w-36">
         <p className="font-medium">{cabinLabel(cabin.cabin)}</p>
         <p className="text-xs text-gray-500">
@@ -69,7 +69,7 @@ function CabinRow({ flightId, cabin }: { flightId: string; cabin: Cabin }) {
         <span className="text-xs text-gray-500">Total seats</span>
         <input type="number" min={occupied} value={totalSeats} onChange={(e) => setTotalSeats(e.target.value)} className={`${inputClass} w-28`} />
       </label>
-      <button type="button" onClick={save} disabled={busy || !changed} className="rounded-md bg-blue-600 px-3 py-2 text-white disabled:opacity-40">
+      <button type="button" onClick={save} disabled={busy || !changed} className="rounded-lg bg-blue-600 shadow-sm px-3 py-2 text-white disabled:opacity-40">
         {busy ? 'Saving...' : 'Save'}
       </button>
       {message && <span className={message.ok ? 'text-green-700' : 'text-red-600'}>{message.text}</span>}

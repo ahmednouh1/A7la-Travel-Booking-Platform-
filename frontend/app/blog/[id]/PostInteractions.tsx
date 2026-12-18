@@ -230,7 +230,7 @@ function CommentForm({ postId, onCreated }: { postId: string; onCreated: (commen
         <button
           type="submit"
           disabled={busy || !trimmed}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
         >
           {busy ? 'Posting...' : 'Post comment'}
         </button>
@@ -286,7 +286,7 @@ function CommentItem({ comment, mine, loggedIn, onChanged, onDeleted }: CommentI
   }
 
   return (
-    <li className="rounded-md border p-3">
+    <li className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
         {comment.author.id ? (
           <Link href={`/authors/${comment.author.id}`} className="font-medium hover:underline">
@@ -328,7 +328,7 @@ function CommentItem({ comment, mine, loggedIn, onChanged, onDeleted }: CommentI
               type="button"
               onClick={save}
               disabled={busy}
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-lg bg-blue-600 shadow-sm px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {busy ? 'Saving...' : 'Save'}
             </button>

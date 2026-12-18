@@ -4,7 +4,7 @@ import { formatDate, type PostSummary } from '@/lib/blog';
 /** One post in a list. Server Component: no interactivity, so no JavaScript is sent for it. */
 export function PostCard({ post }: { post: PostSummary }) {
   return (
-    <article className="rounded-md border p-4 transition hover:shadow-sm">
+    <article className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition hover:shadow-sm">
       <h2 className="text-lg font-semibold">
         <Link href={`/blog/${post.id}`} className="hover:underline">
           {post.title}

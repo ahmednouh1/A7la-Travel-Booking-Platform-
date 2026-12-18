@@ -55,7 +55,7 @@ export function AirlineProfileForm({ airline }: { airline: Airline }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-md border p-5" noValidate>
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm" noValidate>
       {error && <ErrorState message={error} />}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="sm:col-span-2">
@@ -77,7 +77,7 @@ export function AirlineProfileForm({ airline }: { airline: Airline }) {
         <input id="logoUrl" className={inputClass} placeholder="https://..." {...register('logoUrl')} />
       </FormField>
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={isSubmitting || !isDirty} className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+        <button type="submit" disabled={isSubmitting || !isDirty} className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
           {isSubmitting ? 'Saving...' : 'Save changes'}
         </button>
         {saved && !isDirty && <span className="text-sm text-green-700">Saved</span>}

@@ -55,7 +55,7 @@ export function ResultView({ initial }: { initial: PaymentResponse }) {
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold">Payment result</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Payment result</h1>
 
       {payment.status === 'SUCCEEDED' && (
         <section role="status" className="space-y-2 rounded-md border border-green-300 bg-green-50 p-4 text-sm">
@@ -112,7 +112,7 @@ export function ResultView({ initial }: { initial: PaymentResponse }) {
             <button
               type="submit"
               disabled={busy}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {busy ? 'Retrying...' : 'Try again'}
             </button>

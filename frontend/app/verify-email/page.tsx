@@ -17,7 +17,7 @@ export default function VerifyEmailPage({
 }) {
   return (
     <div className="mx-auto mt-10 max-w-md space-y-6">
-      <h1 className="text-2xl font-semibold">Email verification</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Email verification</h1>
       <Suspense fallback={<Loading label="Verifying your email..." />}>
         <VerifyResult searchParams={searchParams} />
       </Suspense>

@@ -129,7 +129,7 @@ export function ChangeFlight({ initial }: { initial: ChangeOptions }) {
           {done} Seats chosen for the old flight were cleared, so please choose them again.
         </p>
         <div className="flex flex-wrap gap-3">
-          <Link href={`/bookings/flights/${initial.bookingId}`} className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white">
+          <Link href={`/bookings/flights/${initial.bookingId}`} className="rounded-lg bg-blue-700 shadow-sm px-4 py-2 text-sm font-medium text-white">
             View the booking
           </Link>
           <Link href={`/bookings/flights/${initial.bookingId}/seats`} className="rounded-md border px-4 py-2 text-sm font-medium">
@@ -182,7 +182,7 @@ export function ChangeFlight({ initial }: { initial: ChangeOptions }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={pay} disabled={busy || secondsLeft === 0}
-              className="rounded-md bg-blue-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+              className="rounded-lg bg-blue-700 shadow-sm px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
               {busy ? 'Processing...' : `Pay ${egp(pending.amountDue)}`}
             </button>
             <button type="button" onClick={giveUp} disabled={busy} className="rounded-md border bg-white px-4 py-2 text-sm">

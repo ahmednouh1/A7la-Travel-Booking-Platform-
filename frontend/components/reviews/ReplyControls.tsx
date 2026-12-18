@@ -95,7 +95,7 @@ export function ReplyControls({ review }: { review: Review }) {
             className="w-full rounded-md border border-gray-300 bg-white p-2 text-sm text-gray-900"
           />
           <div className="flex gap-2">
-            <button type="button" onClick={save} disabled={busy} className="rounded-md bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-50">
+            <button type="button" onClick={save} disabled={busy} className="rounded-lg bg-blue-600 shadow-sm px-3 py-1 text-sm text-white disabled:opacity-50">
               {busy ? 'Saving...' : existing ? 'Save reply' : 'Post reply'}
             </button>
             <button type="button" onClick={() => { setText(existing?.text ?? ''); setEditing(false); }} disabled={busy} className="rounded-md border px-3 py-1 text-sm text-gray-800">

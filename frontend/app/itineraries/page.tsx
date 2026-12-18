@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: 'My itineraries' };
 export default function ItinerariesPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">My itineraries</h1>
+      <h1 className="text-3xl font-bold tracking-tight">My itineraries</h1>
       <CreateItineraryForm />
       <Suspense fallback={<Loading label="Loading your itineraries..." />}>
         <ItineraryList searchParams={searchParams} />
@@ -45,7 +45,7 @@ async function ItineraryList({ searchParams }: { searchParams: Promise<{ page?: 
     <>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data.items.map((trip) => (
-          <li key={trip._id} className="rounded-md border p-4">
+          <li key={trip._id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
             <Link href={`/itineraries/${trip._id}`} className="block space-y-1">
               <h2 className="font-semibold">{trip.title}</h2>
               <p className="text-sm text-gray-500">

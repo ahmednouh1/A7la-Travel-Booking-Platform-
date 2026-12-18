@@ -58,7 +58,7 @@ export default async function HotelBookingPage({ params }: { params: Promise<{ i
         {pending && holdIsActive(booking.holdExpiresAt) && (
           <Link
             href={`/checkout?type=hotel&bookingId=${encodeURIComponent(booking._id)}`}
-            className="inline-flex min-h-11 items-center rounded-md bg-blue-700 px-6 py-3 text-base font-semibold text-white hover:bg-blue-800"
+            className="inline-flex min-h-11 items-center rounded-lg bg-blue-700 shadow-sm px-6 py-3 text-base font-semibold text-white hover:bg-blue-800"
           >
             {booking.paymentStatus === 'FAILED' ? 'Try payment again' : 'Pay now'}
           </Link>

@@ -44,7 +44,7 @@ async function TagResults({ params, searchParams }: { params: Params; searchPara
   return (
     <>
       <div>
-        <h1 className="text-2xl font-semibold">#{tag}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">#{tag}</h1>
         <p className="text-sm text-gray-500">
           {data.total} post{data.total === 1 ? '' : 's'}
         </p>

@@ -18,7 +18,7 @@ export default function PublicItinerariesPage({ searchParams }: { searchParams: 
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">Explore public itineraries</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Explore public itineraries</h1>
         <p className="text-sm text-gray-600">Find trips shared by other travelers.</p>
       </header>
       <Suspense fallback={<Loading label="Loading search filters..." />}>
@@ -34,7 +34,7 @@ export default function PublicItinerariesPage({ searchParams }: { searchParams: 
 async function SearchForm({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   return (
-    <form action="/itineraries/public" method="get" className="grid gap-3 rounded-md border p-4 sm:grid-cols-4">
+    <form action="/itineraries/public" method="get" className="grid gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:grid-cols-4">
       <input
         name="q"
         defaultValue={firstValue(params.q)}
@@ -57,7 +57,7 @@ async function SearchForm({ searchParams }: { searchParams: SearchParams }) {
         className={inputClass}
       />
       <div className="flex gap-2">
-        <button className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white">Search</button>
+        <button className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white">Search</button>
         <Link href="/itineraries/public" className="rounded-md border px-4 py-2 text-sm">
           Clear
         </Link>
@@ -98,7 +98,7 @@ async function PublicItineraryList({ searchParams }: { searchParams: SearchParam
       </p>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data.items.map((trip) => (
-          <li key={trip._id} className="rounded-md border p-4 hover:bg-gray-50 hover:text-black">
+          <li key={trip._id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm hover:bg-gray-50 hover:text-black">
             <Link href={`/itineraries/public/${trip._id}`} className="block space-y-2">
               <h2 className="font-semibold">{trip.title}</h2>
               <p className="text-sm text-gray-600">

@@ -19,7 +19,7 @@ const ICONS: Record<FavouriteType, string> = { FLIGHT: '✈', HOTEL: '🏨', ITI
 export default function FavouritesPage({ searchParams }: Props) {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="text-2xl font-semibold">My favourites</h1>
+      <h1 className="text-3xl font-bold tracking-tight">My favourites</h1>
       <Suspense fallback={<Loading label="Loading favourites..." />}>
         <Content searchParams={searchParams} />
       </Suspense>

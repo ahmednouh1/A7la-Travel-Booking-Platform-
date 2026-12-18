@@ -30,7 +30,7 @@ export default async function BookFlightPage({ params }: { params: Promise<{ id:
   }
   const cabins = (flight.cabins ?? []).filter((cabin) => cabin.availableSeats > 0);
   if (flight.status === 'CANCELLED' || cabins.length === 0) {
-    return <div className="mx-auto max-w-3xl space-y-4 py-8"><h1 className="text-2xl font-semibold">This flight is unavailable</h1><p className="text-sm text-gray-600">It may be cancelled or have no seats left.</p><Link href="/flights/search" className="text-blue-700 hover:underline">Search other flights</Link></div>;
+    return <div className="mx-auto max-w-3xl space-y-4 py-8"><h1 className="text-3xl font-bold tracking-tight">This flight is unavailable</h1><p className="text-sm text-gray-600">It may be cancelled or have no seats left.</p><Link href="/flights/search" className="text-blue-700 hover:underline">Search other flights</Link></div>;
   }
   return <BookingWizard flight={flight} cabins={cabins} />;
 }

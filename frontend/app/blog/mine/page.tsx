@@ -19,8 +19,8 @@ export default function MyPostsPage({ searchParams }: { searchParams: SearchPara
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">My posts</h1>
-        <Link href="/blog/new" className="rounded-md bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700">
+        <h1 className="text-3xl font-bold tracking-tight">My posts</h1>
+        <Link href="/blog/new" className="rounded-lg bg-blue-600 shadow-sm px-3 py-2 text-sm text-white hover:bg-blue-700">
           Write a post
         </Link>
       </div>

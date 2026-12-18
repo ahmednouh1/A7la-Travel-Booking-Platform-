@@ -30,7 +30,7 @@ type HotelSearchResponse = {
   hotels: HotelResult[];
 };
 
-const buttonClass = 'rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50';
+const buttonClass = 'rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50';
 const message = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Could not search hotels. Please try again.';
 
@@ -74,7 +74,7 @@ export function HotelSearch({
   }
 
   return (
-    <section className="space-y-4 rounded-md border p-4">
+    <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div>
         <h3 className="font-semibold">Find hotels</h3>
         <p className="text-sm text-gray-600">Search availability for one of your itinerary stops.</p>

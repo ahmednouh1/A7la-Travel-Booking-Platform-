@@ -25,7 +25,7 @@ async function Content() {
   if (!airports) return <ErrorState message="Could not load airports." />;
   return (
     <div className="max-w-3xl space-y-4">
-      <h1 className="text-2xl font-semibold">New flight</h1>
+      <h1 className="text-3xl font-bold tracking-tight">New flight</h1>
       <FlightForm airlineId={airlineId} airports={[...airports.values()]} />
     </div>
   );

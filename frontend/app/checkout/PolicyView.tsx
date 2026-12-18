@@ -55,7 +55,7 @@ function Fields({ data }: { data: Record<string, unknown> }) {
 
 export function PolicyView({ policies }: { policies: Record<string, unknown> }) {
   return (
-    <section aria-label="Provider policies" className="rounded-md border p-4">
+    <section aria-label="Provider policies" className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <h2 className="mb-3 text-lg font-semibold">Policies</h2>
       <Fields data={policies} />
     </section>
