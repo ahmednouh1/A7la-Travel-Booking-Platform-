@@ -11,6 +11,7 @@ import type { PublicUser } from '@/lib/types';
 import { CURRENCIES, nameSchema, phoneSchema } from '@/lib/validation';
 import { ErrorState } from '@/components/ErrorState';
 import { FormField, inputClass } from '@/components/FormField';
+import { EmailStatus } from './EmailStatus';
 
 const schema = z.object({ firstName: nameSchema, lastName: nameSchema, phone: phoneSchema, preferredCurrency: z.enum(CURRENCIES) });
 type ProfileValues = z.infer<typeof schema>;
@@ -65,7 +66,10 @@ export function ProfileForm({ profile }: { profile: PublicUser }) {
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div>
           <dt className="text-gray-500">Email</dt>
-          <dd>{profile.email}</dd>
+          <dd>
+            {profile.email}
+            <EmailStatus verified={profile.emailVerified !== false} />
+          </dd>
         </div>
         <div>
           <dt className="text-gray-500">Account type</dt>
