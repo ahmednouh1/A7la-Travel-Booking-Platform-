@@ -76,7 +76,7 @@ export function PoliciesForm({ airlineId, baggage, cancellation }: Props) {
       {error && <ErrorState message={error} />}
       {saved && <p className="rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-700">Policies saved.</p>}
 
-      <fieldset className="space-y-3 rounded-md border p-5">
+      <fieldset className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
         <legend className="px-1 font-semibold">Baggage (FLT-08)</legend>
         <div className="grid gap-3 sm:grid-cols-3">
           {num('cabinKg', 'Cabin bag (kg)', cabinKg, setCabinKg)}
@@ -85,7 +85,7 @@ export function PoliciesForm({ airlineId, baggage, cancellation }: Props) {
         </div>
       </fieldset>
 
-      <fieldset className="space-y-3 rounded-md border p-5">
+      <fieldset className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
         <legend className="px-1 font-semibold">Cancellation (FLT-09)</legend>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={refundable} onChange={(e) => setRefundable(e.target.checked)} />
@@ -109,7 +109,7 @@ export function PoliciesForm({ airlineId, baggage, cancellation }: Props) {
         </ul>
       </fieldset>
 
-      <button type="submit" disabled={busy} className="rounded-md bg-blue-600 px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
+      <button type="submit" disabled={busy} className="rounded-lg bg-blue-600 shadow-sm px-6 py-2 text-sm font-medium text-white disabled:opacity-50">
         {busy ? 'Saving...' : 'Save policies'}
       </button>
     </form>

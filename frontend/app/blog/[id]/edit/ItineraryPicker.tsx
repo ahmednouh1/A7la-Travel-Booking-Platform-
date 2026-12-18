@@ -48,7 +48,7 @@ export function ItineraryPicker({
   }
 
   return (
-    <section aria-labelledby="itinerary-picker-title" className="space-y-3 rounded-md border p-4">
+    <section aria-labelledby="itinerary-picker-title" className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div>
         <h2 id="itinerary-picker-title" className="text-lg font-semibold">
           Itinerary
@@ -105,7 +105,7 @@ export function ItineraryPicker({
             type="button"
             onClick={() => save(selected)}
             disabled={busy || !selected || selected === attached?.id}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+            className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50"
           >
             {busy ? 'Saving...' : 'Attach itinerary'}
           </button>

@@ -38,7 +38,7 @@ export function CloneItineraryButton({ itineraryId }: { itineraryId: string }) {
         type="button"
         disabled={busy}
         onClick={() => void clone()}
-        className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+        className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50"
       >
         {busy ? 'Cloning...' : 'Clone itinerary'}
       </button>

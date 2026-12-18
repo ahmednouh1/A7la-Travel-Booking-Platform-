@@ -20,7 +20,7 @@ export function SearchForm({ q, tag }: { q?: string; tag?: string }) {
         </label>
         <input id="tag" name="tag" defaultValue={tag} placeholder="e.g. egypt" className={inputClass} />
       </div>
-      <button type="submit" className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+      <button type="submit" className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
         Search
       </button>
       {(q || tag) && (

@@ -42,7 +42,7 @@ async function ItineraryContent({ params }: { params: Promise<{ id: string }> })
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">{trip.title}</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{trip.title}</h1>
           <p className="text-sm text-gray-500">
             {trip.country} - starts {formatDate(trip.startDate)} - {trip.isPublic ? 'Public' : 'Private'}
           </p>
@@ -53,7 +53,7 @@ async function ItineraryContent({ params }: { params: Promise<{ id: string }> })
           </Link>
           <div className="flex flex-wrap gap-2">
             <DownloadItineraryPdf itineraryId={trip._id} title={trip.title} />
-            <Link href={`/itineraries/${trip._id}/edit`} className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white">
+            <Link href={`/itineraries/${trip._id}/edit`} className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white">
               Edit itinerary
             </Link>
           </div>
@@ -75,7 +75,7 @@ async function ItineraryContent({ params }: { params: Promise<{ id: string }> })
 
 function DayCard({ day }: { day: Day }) {
   return (
-    <li className="space-y-3 rounded-md border p-4">
+    <li className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div>
         <h2 className="font-semibold">
           Day {day.dayNumber}: {day.city}

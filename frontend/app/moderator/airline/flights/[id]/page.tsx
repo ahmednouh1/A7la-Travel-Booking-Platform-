@@ -69,7 +69,7 @@ async function Content({ params }: Props) {
           <Link href="/moderator/airline/flights" className="text-sm text-blue-600 hover:underline">
             &larr; All flights
           </Link>
-          <h1 className="mt-1 text-2xl font-semibold">
+          <h1 className="mt-1 text-3xl font-bold tracking-tight">
             {flight.flightNumber}: {flight.departureAirportCode} &rarr; {flight.arrivalAirportCode}
           </h1>
         </div>

@@ -29,7 +29,7 @@ function isStayCompleted(booking: HotelBooking): boolean {
 export default function ReviewBookingPage(props: Props) {
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <h1 className="text-2xl font-semibold">Review your stay</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Review your stay</h1>
       <Suspense fallback={<Loading />}>
         <ReviewBookingContent {...props} />
       </Suspense>
@@ -54,7 +54,7 @@ async function ReviewBookingContent({ params }: Props) {
 
   return (
     <>
-      <div className="rounded-md border p-4 text-sm">
+      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm text-sm">
         <p className="font-medium">{hotel?.name ?? 'Hotel'}</p>
         <p className="text-gray-500">
           {formatDate(booking.checkIn)} &ndash; {formatDate(booking.checkOut)}

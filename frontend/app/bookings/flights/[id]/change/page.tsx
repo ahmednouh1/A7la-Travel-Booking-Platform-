@@ -33,7 +33,7 @@ export default async function ChangeFlightPage({ params }: { params: Promise<{ i
     <div className="mx-auto max-w-3xl space-y-6 py-8">
       {back}
       <header>
-        <h1 className="text-2xl font-semibold">Change flight</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Change flight</h1>
         <p className="mt-1 text-sm text-gray-600">
           Booking {data.bookingReference} · {data.cabin.replaceAll('_', ' ').toLowerCase()} · {data.passengerCount}{' '}
           passenger{data.passengerCount === 1 ? '' : 's'}

@@ -61,7 +61,7 @@ async function PublicItineraryContent({ params }: { params: Promise<{ id: string
           <Link href="/itineraries/public" className="text-sm text-blue-700 hover:underline">
             Explore itineraries
           </Link>
-          <h1 className="text-2xl font-semibold">{trip.title}</h1>
+          <h1 className="text-3xl font-bold tracking-tight">{trip.title}</h1>
           <p className="text-sm text-gray-600">
             {trip.country} · starts {formatDate(trip.startDate)}
           </p>
@@ -84,7 +84,7 @@ async function PublicItineraryContent({ params }: { params: Promise<{ id: string
         </ol>
       )}
       {trip.transportCosts.length > 0 && (
-        <section className="space-y-3 rounded-md border p-4">
+        <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
           <h2 className="font-semibold">Intercity transport costs</h2>
           <ul className="space-y-2 text-sm">
             {trip.transportCosts.map((cost) => (
@@ -110,7 +110,7 @@ async function getPublicItinerary(id: string) {
 
 function PublicDay({ day }: { day: Day }) {
   return (
-    <li className="space-y-3 rounded-md border p-4">
+    <li className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <header>
         <h2 className="font-semibold">Day {day.dayNumber}: {day.city}</h2>
         <p className="text-sm text-gray-500">{formatDate(day.date)}</p>

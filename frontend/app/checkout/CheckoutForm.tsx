@@ -42,7 +42,7 @@ export function CheckoutForm({ type, bookingId, alreadyAccepted }: Props) {
   }
 
   return (
-    <form onSubmit={pay} className="space-y-4 rounded-md border p-4">
+    <form onSubmit={pay} className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <h2 className="text-lg font-semibold">Payment</h2>
       {error && <ErrorState message={error} />}
       <label className="flex items-start gap-2 text-sm">
@@ -74,7 +74,7 @@ export function CheckoutForm({ type, bookingId, alreadyAccepted }: Props) {
       <button
         type="submit"
         disabled={busy || !accepted}
-        className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
       >
         {busy ? 'Processing...' : 'Accept and pay'}
       </button>

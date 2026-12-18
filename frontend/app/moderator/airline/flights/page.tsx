@@ -48,8 +48,8 @@ async function Content({ searchParams }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Flights ({data.total})</h1>
-        <Link href="/moderator/airline/flights/new" className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+        <h1 className="text-3xl font-bold tracking-tight">Flights ({data.total})</h1>
+        <Link href="/moderator/airline/flights/new" className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
           + New flight
         </Link>
       </div>

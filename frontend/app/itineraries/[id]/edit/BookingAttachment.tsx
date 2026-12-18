@@ -111,7 +111,7 @@ export function BookingAttachment({
   const hasConfirmedBookings = hotelBookings.length + flightBookings.length > 0;
 
   return (
-    <section className="space-y-4 rounded-md border p-4">
+    <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div>
         <h2 className="font-semibold">Attach a confirmed booking</h2>
         <p className="text-sm text-gray-600">
@@ -201,7 +201,7 @@ export function BookingAttachment({
                     type="button"
                     disabled={busyBooking !== null || days.length === 0}
                     onClick={() => void attach('hotel', booking._id, selectedDays[key] ?? days[0]?._id ?? '')}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                    className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50"
                   >
                     {busyBooking === key ? 'Attaching...' : 'Attach'}
                   </button>
@@ -246,7 +246,7 @@ export function BookingAttachment({
                     type="button"
                     disabled={busyBooking !== null || days.length === 0}
                     onClick={() => void attach('flight', booking._id, selectedDays[key] ?? days[0]?._id ?? '')}
-                    className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+                    className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50"
                   >
                     {busyBooking === key ? 'Attaching...' : 'Attach'}
                   </button>

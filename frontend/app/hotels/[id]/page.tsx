@@ -9,6 +9,7 @@ import {
 } from '@/lib/hotels';
 import { HotelEmptyState } from '@/components/HotelEmptyState';
 import { ErrorState } from '@/components/ErrorState';
+import { HotelReviews } from '@/components/reviews/HotelReviews';
 
 
 type SP = Record<string, string | string[] | undefined>;
@@ -52,25 +53,29 @@ export default async function HotelDetailsPage({ params, searchParams }: { param
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[calc(100vw_-_4rem)] lg:max-w-5xl space-y-10 px-4 py-10 text-gray-900 dark:text-gray-100 sm:px-6">
-      <header className="space-y-2">
-        <Link href="/hotels/search" className="text-base font-medium text-blue-700 hover:text-blue-900 hover:underline dark:text-blue-300 dark:hover:text-blue-200">← Back to search</Link>
-        <h1 className="text-4xl font-bold tracking-tight">{hotel.name}</h1>
-        <p className="text-lg text-gray-700 dark:text-gray-300">{hotel.city} · {hotel.address}</p>
+      <header className="space-y-4">
+        <Link href="/hotels/search" className="text-sm font-medium text-blue-700 hover:underline">← Back to search</Link>
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#081230] via-[#2a2f7a] to-[#e0915a] p-8 text-white shadow-lg sm:p-10">
+          <svg viewBox="0 0 24 24" className="pointer-events-none absolute -bottom-6 right-4 h-48 w-48 text-white/10" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+            <path d="M3 21h18M6 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M9 8h2M9 12h2M9 16h2M13 8h1M13 12h1M13 16h1" />
+          </svg>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Hotel · {hotel.city}</p>
+          <h1 className="mt-2 text-4xl font-extrabold tracking-tight">{hotel.name}</h1>
+          <p className="mt-2 text-blue-100">{hotel.address}</p>
+          {hotel.amenities.length > 0 && (
+            <ul className="mt-5 flex flex-wrap gap-2">
+              {hotel.amenities.map((a) => <li key={a} className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold capitalize backdrop-blur">{a}</li>)}
+            </ul>
+          )}
+        </div>
         {!bookable && <ErrorState message="This hotel is currently not accepting new bookings." />}
       </header>
 
-      <section className="space-y-4">
-        <p className="whitespace-pre-line text-lg leading-8 text-gray-900 dark:text-gray-100">{hotel.description}</p>
-        {hotel.amenities.length > 0 && (
-          <ul className="flex flex-wrap gap-2">
-            {hotel.amenities.map((a) => <li key={a} className="rounded-full border border-gray-300 bg-gray-100 px-4 py-2 text-base font-medium text-gray-900">{a}</li>)}
-          </ul>
-        )}
-      </section>
+      <p className="whitespace-pre-line text-base leading-7 text-gray-700">{hotel.description}</p>
 
       <section className="space-y-5">
         <h2 className="text-2xl font-bold">Available rooms</h2>
-        <form method="get" className="flex flex-wrap items-end gap-5 rounded-2xl border border-gray-200 bg-white p-6 text-gray-900 sm:p-7">
+        <form method="get" className="flex flex-wrap items-end gap-5 rounded-2xl border border-gray-200 bg-white p-6 text-gray-900 shadow-sm sm:p-7">
           <div className="min-w-40 flex-1"><label className="mb-2 block text-base font-semibold text-gray-900" htmlFor="checkIn">Check-in</label>
             <input id="checkIn" name="checkIn" type="date" required min={todayISO()} defaultValue={stay.checkIn} className={inputCls} /></div>
           <div className="min-w-40 flex-1"><label className="mb-2 block text-base font-semibold text-gray-900" htmlFor="checkOut">Check-out</label>
@@ -126,11 +131,7 @@ export default async function HotelDetailsPage({ params, searchParams }: { param
         ) : <HotelEmptyState title="No policies published yet" hint="This hotel has not added its policies." />}
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-2xl font-bold">Guest reviews</h2>
-        {/* Kero: replace this block with <HotelReviews hotelId={hotel._id} /> once it is merged. */}
-        <HotelEmptyState title="Reviews coming soon" />
-      </section>
+      <HotelReviews hotelId={hotel._id} />
     </div>
   );
 }

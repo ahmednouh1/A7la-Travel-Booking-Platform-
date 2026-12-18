@@ -26,7 +26,7 @@ export default async function AdminAnalyticsPage({ searchParams }: { searchParam
   } catch (error) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-semibold">Analytics</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
         <ErrorState message={error instanceof Error ? error.message : 'Analytics could not be loaded.'} />
       </div>
     );
@@ -41,8 +41,8 @@ export default async function AdminAnalyticsPage({ searchParams }: { searchParam
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-medium text-blue-700 dark:text-blue-400">ADMIN</p>
-        <h1 className="mt-1 text-2xl font-semibold">Analytics</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-600">ADMIN</p>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight">Analytics</h1>
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Last {data.days} days</p>
       </header>
 

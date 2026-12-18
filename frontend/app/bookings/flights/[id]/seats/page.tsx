@@ -33,7 +33,7 @@ export default async function ChooseSeatsPage({ params }: { params: Promise<{ id
     <div className="mx-auto max-w-3xl space-y-6 py-8">
       {back}
       <header>
-        <h1 className="text-2xl font-semibold">Choose seats</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Choose seats</h1>
         <p className="mt-1 text-sm text-gray-600">
           {map.flight.flightNumber} · {map.flight.departureAirportCode} → {map.flight.arrivalAirportCode} ·{' '}
           {map.cabin.replaceAll('_', ' ').toLowerCase()} · booking {map.bookingReference}

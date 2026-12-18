@@ -24,7 +24,7 @@ export default function EditPostPage({ params, searchParams }: { params: Params;
       <Link href="/blog/mine" className="text-sm text-blue-600 hover:underline">
         &larr; My posts
       </Link>
-      <h1 className="text-2xl font-semibold">Edit post</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Edit post</h1>
       <Suspense fallback={<Loading label="Loading post..." />}>
         <EditContent params={params} searchParams={searchParams} />
       </Suspense>

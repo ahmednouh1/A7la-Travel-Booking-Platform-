@@ -42,7 +42,7 @@ export function ImagesManager({ postId, authorId, initialImages }: { postId: str
   }
 
   return (
-    <section className="space-y-4 rounded-md border p-4">
+    <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <h2 className="font-semibold">Images</h2>
       {error && <ErrorState message={error} />}
       {images.length === 0 ? (

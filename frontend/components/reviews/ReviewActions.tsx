@@ -66,7 +66,7 @@ export function ReviewActions({ review, canEdit }: { review: Review; canEdit: bo
             className="w-full rounded-md border border-gray-300 p-2 text-sm"
           />
           <div className="flex gap-2">
-            <button type="button" onClick={save} disabled={busy} className="rounded-md bg-blue-600 px-3 py-1 text-sm text-white disabled:opacity-50">
+            <button type="button" onClick={save} disabled={busy} className="rounded-lg bg-blue-600 shadow-sm px-3 py-1 text-sm text-white disabled:opacity-50">
               {busy ? 'Saving...' : 'Save'}
             </button>
             <button type="button" onClick={() => setEditing(false)} disabled={busy} className="rounded-md border px-3 py-1 text-sm">

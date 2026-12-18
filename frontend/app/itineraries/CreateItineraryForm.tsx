@@ -35,7 +35,7 @@ export function CreateItineraryForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-md border p-4">
+    <form onSubmit={onSubmit} className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <h2 className="font-semibold">New itinerary</h2>
       <div className="grid gap-3 sm:grid-cols-3">
         <input name="title" required maxLength={120} placeholder="Title" aria-label="Title" className={input} />
@@ -47,7 +47,7 @@ export function CreateItineraryForm() {
           {error}
         </p>
       )}
-      <button disabled={busy} className="rounded-md bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50">
+      <button disabled={busy} className="rounded-lg bg-blue-600 shadow-sm px-4 py-2 text-sm text-white disabled:opacity-50">
         {busy ? 'Creating...' : 'Create itinerary'}
       </button>
     </form>
