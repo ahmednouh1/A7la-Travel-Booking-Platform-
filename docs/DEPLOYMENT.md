@@ -34,6 +34,7 @@ The `kit` step copies the seeded pictures into `backend/uploads` (it does not to
 | `STRIPE_WEBHOOK_SECRET` | the **new** secret from step 3 (not the `stripe listen` one) |
 | `FXRATES_API_KEY` | same as `backend/.env` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | same as `backend/.env` (optional) |
+| `BREVO_API_KEY` | needed on hosts that block SMTP, like Railway's trial plan: a Brevo API key; `MAIL_FROM` must use a sender verified in Brevo |
 | `FLIGHT_HOLD_DURATION_MINUTES`, `HOTEL_HOLD_DURATION_MINUTES` | `10` |
 | `NODE_ENV` | `production` |
 | `FRONTEND_URL` | `https://<your-site>.vercel.app` (no trailing slash) |
