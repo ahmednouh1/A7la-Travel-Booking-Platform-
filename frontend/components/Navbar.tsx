@@ -1,3 +1,4 @@
+import { ThemeToggle } from './ThemeToggle';
 import Link from 'next/link';
 import { getSession } from '@/lib/session';
 import { LogoutButton } from './LogoutButton';
@@ -55,6 +56,7 @@ export async function Navbar() {
           <NavLinks links={links} />
         </div>
         <div className="flex items-center gap-2 text-sm">
+          <ThemeToggle />
           {user ? (
             <>
               <NotificationBell />
