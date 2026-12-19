@@ -52,8 +52,9 @@ export function HeroArt({ fade = true }: { fade?: boolean }) {
           <stop offset="1" stopColor="#3b82f6" />
         </linearGradient>
         <linearGradient id="hero-fade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
-          <stop offset="1" stopColor="#ffffff" stopOpacity="1" />
+          {/* fades into the page colour (white, or the dark page in dark mode: see globals.css) */}
+          <stop offset="0" style={{ stopColor: "var(--page-fade, #ffffff)" }} stopOpacity="0" />
+          <stop offset="1" style={{ stopColor: "var(--page-fade, #ffffff)" }} stopOpacity="1" />
         </linearGradient>
       </defs>
 
