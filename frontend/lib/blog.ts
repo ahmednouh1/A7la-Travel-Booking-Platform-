@@ -1,3 +1,4 @@
+import { browserFileUrl } from './api-url';
 // Types and small helpers for the Blog module (BLG-01 to BLG-12).
 // They mirror what the backend returns (backend/src/blog/post.mapper.ts and comment.mapper.ts).
 
@@ -65,8 +66,7 @@ export const REASON_MAX = 500; // GEN-09
 
 /** Uploaded images are stored as "/api/uploads/<file>" on the backend, so we prefix the backend origin. */
 export function imageSrc(url: string): string {
-  const api = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
-  return new URL(url, api).toString();
+  return browserFileUrl(url);
 }
 
 export function formatDate(value: string | null | undefined): string {

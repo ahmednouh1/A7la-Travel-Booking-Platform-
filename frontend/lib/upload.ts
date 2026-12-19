@@ -1,6 +1,7 @@
 import { toApiError } from './api-error';
+import { PUBLIC_API_URL } from './api-url';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+const API_URL = PUBLIC_API_URL; // uploads are sent from the browser
 
 /**
  * Sends one file as multipart/form-data (field name "file", like the backend's FileInterceptor('file')).
