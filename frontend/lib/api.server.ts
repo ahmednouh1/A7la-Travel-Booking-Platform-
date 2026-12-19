@@ -2,9 +2,9 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { toApiError } from './api-error';
+import { SERVER_API_URL } from './api-url';
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+const API_URL = SERVER_API_URL; // absolute backend URL for server-side calls
 
 type Options = Omit<RequestInit, 'body'> & {
   body?: unknown;

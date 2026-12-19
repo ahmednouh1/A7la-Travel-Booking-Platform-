@@ -1,5 +1,5 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+import { browserFileUrl } from './api-url';
 
 export function itineraryImageUrl(path: string) {
-  return new URL(path, `${API_URL}/`).toString();
+  return browserFileUrl(path);
 }

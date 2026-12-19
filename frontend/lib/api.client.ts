@@ -1,6 +1,7 @@
+import { PUBLIC_API_URL } from './api-url';
 ﻿import { toApiError } from './api-error';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+const API_URL = PUBLIC_API_URL; // '/api' when deployed (same-origin proxy)
 
 type Options = Omit<RequestInit, 'body'> & { body?: unknown };
 
