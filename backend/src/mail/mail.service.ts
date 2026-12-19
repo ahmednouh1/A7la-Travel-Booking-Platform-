@@ -16,9 +16,14 @@ export type MailMessage = {
 // e.g. the evaluation accounts (eval.*@a7la.test). We skip them instead of failing.
 const UNDELIVERABLE = /\.(test|example|invalid|localhost)$/i;
 
+// Brevo's web API: used when BREVO_API_KEY is set. It sends over HTTPS, so it also works on
+// hosts that block SMTP ports (Railway's trial plan does).
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
+
 /**
- * Bonus (ACC-02, ACC-07, email notifications): sends email through SMTP (Gmail app password).
- * Without SMTP settings nothing is sent and the email is written to the backend console,
+ * Bonus (ACC-02, ACC-07, email notifications): sends email through Brevo's web API when
+ * BREVO_API_KEY is set, otherwise through SMTP (Gmail app password).
+ * Without either nothing is sent and the email is written to the backend console,
  * so every flow still works in development. Sending never throws: a mail problem must not
  * break registration, payment or any other action.
  */
@@ -26,6 +31,7 @@ const UNDELIVERABLE = /\.(test|example|invalid|localhost)$/i;
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly transporter: Transporter | null;
+  private readonly brevoKey: string | null;
   private readonly from: string;
 
   constructor(config: ConfigService) {
@@ -36,8 +42,9 @@ export class MailService {
     this.from =
       config.get<string>('MAIL_FROM') ||
       (user ? `A7la Travel <${user}>` : 'A7la Travel <no-reply@a7la.local>');
+    this.brevoKey = config.get<string>('BREVO_API_KEY')?.trim() || null;
     this.transporter =
-      host && user && pass
+      !this.brevoKey && host && user && pass
         ? nodemailer.createTransport({
             host,
             port,
@@ -45,7 +52,9 @@ export class MailService {
             auth: { user, pass },
           })
         : null;
-    if (!this.transporter) {
+    if (this.brevoKey) {
+      this.logger.log('Emails are sent through the Brevo web API.');
+    } else if (!this.transporter) {
       this.logger.warn(
         'SMTP is not configured: emails are written to this console instead of being sent.',
       );
@@ -53,14 +62,14 @@ export class MailService {
   }
 
   get enabled() {
-    return this.transporter !== null;
+    return this.brevoKey !== null || this.transporter !== null;
   }
 
   /** Returns true when the email was handed to the SMTP server. */
   async send(message: MailMessage): Promise<boolean> {
     const domain = message.to.split('@')[1] ?? '';
-    if (!this.transporter || UNDELIVERABLE.test(domain)) {
-      const why = this.transporter
+    if (!this.enabled || UNDELIVERABLE.test(domain)) {
+      const why = this.enabled
         ? `undeliverable domain @${domain}`
         : 'SMTP not configured';
       this.logger.log(
@@ -72,7 +81,11 @@ export class MailService {
       return false;
     }
     try {
-      await this.transporter.sendMail({
+      if (this.brevoKey) {
+        await this.sendWithBrevo(message, this.brevoKey);
+        return true;
+      }
+      await this.transporter!.sendMail({
         from: this.from,
         to: message.to,
         subject: message.subject,
@@ -88,10 +101,42 @@ export class MailService {
     }
   }
 
+  private async sendWithBrevo(message: MailMessage, apiKey: string) {
+    const response = await fetch(BREVO_URL, {
+      method: 'POST',
+      headers: {
+        'api-key': apiKey,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: parseAddress(this.from),
+        to: [{ email: message.to }],
+        subject: message.subject,
+        textContent: toText(message),
+        htmlContent: toHtml(message),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) {
+      const body = (await response.text()).slice(0, 200);
+      throw new Error(`Brevo answered ${response.status}: ${body}`);
+    }
+  }
+
   /** Fire and forget: for notifications, where the caller must not wait for SMTP. */
   sendLater(message: MailMessage) {
     void this.send(message);
   }
+}
+
+/** "A7la Travel <me@gmail.com>" -> { name: 'A7la Travel', email: 'me@gmail.com' } */
+export function parseAddress(value: string): { name?: string; email: string } {
+  const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(value);
+  if (!match) return { email: value.trim() };
+  return match[1]
+    ? { name: match[1], email: match[2].trim() }
+    : { email: match[2].trim() };
 }
 
 function toText({ text, action }: MailMessage) {
