@@ -14,6 +14,7 @@ import { NoAirline } from '../../NoAirline';
 import { FlightForm } from '../FlightForm';
 import { CancelFlightButton } from '../CancelFlightButton';
 import { CabinsEditor } from './CabinsEditor';
+import { PUBLIC_API_URL } from '@/lib/api-url';
 
 export const metadata: Metadata = { title: 'Manage flight' };
 
@@ -35,7 +36,7 @@ type FlightBookings = {
   }[];
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+const API_URL = PUBLIC_API_URL; // the export link is opened by the browser (needs the login cookie)
 
 // FLT-04 / FLT-05 / FLT-06 / FLT-29: one flight of the moderator's airline. Dynamic SSR + Client Components.
 export default function ManageFlightPage({ params }: Props) {

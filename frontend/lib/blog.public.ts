@@ -1,8 +1,9 @@
 import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
 import type { AuthorPage, PostPage } from './blog';
+import { SERVER_API_URL } from './api-url';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
+const API_URL = SERVER_API_URL; // server-only module
 
 /**
  * Public data for the ISR pages (/blog/[id] and /authors/[id]).
