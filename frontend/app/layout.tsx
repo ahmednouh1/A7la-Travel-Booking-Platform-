@@ -11,7 +11,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // the script sets data-theme before the page is drawn, so React must not complain that it differs
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* dark mode: apply the saved choice before the first paint, so there is no white flash */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{if(localStorage.getItem('a7la-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}",
+          }}
+        />
+      </head>
       <body>
         <div className="flex min-h-screen flex-col">
           <Suspense fallback={<div className="h-[61px] border-b border-gray-200" />}>
