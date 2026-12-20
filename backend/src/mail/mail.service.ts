@@ -20,6 +20,11 @@ const UNDELIVERABLE = /\.(test|example|invalid|localhost)$/i;
 // hosts that block SMTP ports (Railway's trial plan does).
 const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
 
+// Mail relay: when MAIL_RELAY_URL + MAIL_RELAY_SECRET are set, each email is POSTed over HTTPS to
+// the website's private /internal/mail route, which sends it through Gmail SMTP from Vercel
+// (Vercel can reach Gmail; Railway's trial plan cannot).
+type Relay = { url: string; secret: string };
+
 /**
  * Bonus (ACC-02, ACC-07, email notifications): sends email through Brevo's web API when
  * BREVO_API_KEY is set, otherwise through SMTP (Gmail app password).
@@ -32,6 +37,7 @@ export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly transporter: Transporter | null;
   private readonly brevoKey: string | null;
+  private readonly relay: Relay | null;
   private readonly from: string;
 
   constructor(config: ConfigService) {
@@ -42,9 +48,15 @@ export class MailService {
     this.from =
       config.get<string>('MAIL_FROM') ||
       (user ? `A7la Travel <${user}>` : 'A7la Travel <no-reply@a7la.local>');
-    this.brevoKey = config.get<string>('BREVO_API_KEY')?.trim() || null;
+    const relayUrl = config.get<string>('MAIL_RELAY_URL')?.trim();
+    const relaySecret = config.get<string>('MAIL_RELAY_SECRET')?.trim();
+    this.relay =
+      relayUrl && relaySecret ? { url: relayUrl, secret: relaySecret } : null;
+    this.brevoKey = this.relay
+      ? null
+      : config.get<string>('BREVO_API_KEY')?.trim() || null;
     this.transporter =
-      !this.brevoKey && host && user && pass
+      !this.relay && !this.brevoKey && host && user && pass
         ? nodemailer.createTransport({
             host,
             port,
@@ -52,7 +64,11 @@ export class MailService {
             auth: { user, pass },
           })
         : null;
-    if (this.brevoKey) {
+    if (this.relay) {
+      this.logger.log(
+        `Emails are sent through the mail relay (${this.relay.url}).`,
+      );
+    } else if (this.brevoKey) {
       this.logger.log('Emails are sent through the Brevo web API.');
     } else if (!this.transporter) {
       this.logger.warn(
@@ -62,7 +78,9 @@ export class MailService {
   }
 
   get enabled() {
-    return this.brevoKey !== null || this.transporter !== null;
+    return (
+      this.relay !== null || this.brevoKey !== null || this.transporter !== null
+    );
   }
 
   /** Returns true when the email was handed to the SMTP server. */
@@ -81,6 +99,10 @@ export class MailService {
       return false;
     }
     try {
+      if (this.relay) {
+        await this.sendWithRelay(message, this.relay);
+        return true;
+      }
       if (this.brevoKey) {
         await this.sendWithBrevo(message, this.brevoKey);
         return true;
@@ -98,6 +120,27 @@ export class MailService {
         `Could not send "${message.subject}" to ${message.to}: ${(error as Error).message}`,
       );
       return false;
+    }
+  }
+
+  private async sendWithRelay(message: MailMessage, relay: Relay) {
+    const response = await fetch(relay.url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-mail-relay-secret': relay.secret,
+      },
+      body: JSON.stringify({
+        to: message.to,
+        subject: message.subject,
+        text: toText(message),
+        html: toHtml(message),
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) {
+      const body = (await response.text()).slice(0, 200);
+      throw new Error(`Mail relay answered ${response.status}: ${body}`);
     }
   }
 
