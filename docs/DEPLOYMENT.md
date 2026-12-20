@@ -35,6 +35,7 @@ The `kit` step copies the seeded pictures into `backend/uploads` (it does not to
 | `FXRATES_API_KEY` | same as `backend/.env` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | same as `backend/.env` (optional) |
 | `BREVO_API_KEY` | needed on hosts that block SMTP, like Railway's trial plan: a Brevo API key; `MAIL_FROM` must use a sender verified in Brevo |
+| `MAIL_RELAY_URL`, `MAIL_RELAY_SECRET` | the simplest fix when the host blocks SMTP: `MAIL_RELAY_URL=https://<vercel site>/internal/mail` and a long random `MAIL_RELAY_SECRET`. The **Vercel** project then needs the same `MAIL_RELAY_SECRET` plus `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`; Vercel sends the emails through Gmail |
 | `FLIGHT_HOLD_DURATION_MINUTES`, `HOTEL_HOLD_DURATION_MINUTES` | `10` |
 | `NODE_ENV` | `production` |
 | `FRONTEND_URL` | `https://<your-site>.vercel.app` (no trailing slash) |
